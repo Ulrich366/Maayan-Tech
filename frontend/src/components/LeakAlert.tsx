@@ -85,9 +85,22 @@ export function LeakAlert({ report, onDismiss }: LeakAlertProps) {
             {isLeak ? (
               <div className="grid grid-cols-2 gap-x-6 gap-y-1 mt-2">
                 <DataRow icon={<MapPin size={12} />} label="Location" value={report.location} />
+                {report.latitude != null && report.longitude != null && (
+                  <DataRow
+                    icon={<MapPin size={12} />}
+                    label="GPS"
+                    value={`${report.latitude.toFixed(5)}, ${report.longitude.toFixed(5)}`}
+                  />
+                )}
                 <DataRow icon={<Droplets size={12} />} label="Flow Loss" value={formatFlow(report.estimated_flow_loss)} alert />
                 <DataRow icon={<Activity size={12} />} label="Pressure Drop" value={formatPressure(report.pressure_drop)} alert />
+                {report.spatial_coherence != null && (
+                  <DataRow label="Neighbor coherence" value={`${Math.round((report.spatial_coherence || 0) * 100)}%`} />
+                )}
                 <DataRow label="AI Confidence" value={formatPercent(report.confidence)} />
+                {report.detection_method && report.detection_method !== 'none' && (
+                  <DataRow label="Method" value={report.detection_method} />
+                )}
               </div>
             ) : (
               <p className="text-xs text-white/40 mt-1">

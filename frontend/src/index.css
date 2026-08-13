@@ -126,3 +126,25 @@
     animation: flow-dash 0.4s linear infinite;
   }
 }
+
+.leaflet-container {
+  background: #040d1a;
+  font-family: Inter, system-ui, sans-serif;
+  height: 100%;
+  width: 100%;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #0b1a2e;
+  color: #e2e8f0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.leaflet-popup-tip {
+  background: #0b1a2e;
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px;
+}

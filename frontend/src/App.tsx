@@ -6,6 +6,7 @@ import { Header } from './components/Header'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { DashboardPage } from './pages/DashboardPage'
 import { NetworkPage } from './pages/NetworkPage'
+import { MapPage } from './pages/MapPage'
 import { PressurePage } from './pages/PressurePage'
 import { ReportPage } from './pages/ReportPage'
 import { HistoryPage } from './pages/HistoryPage'
@@ -19,6 +20,7 @@ import { Scenario, Language } from './types'
 const PAGE_TITLES: Record<string, string> = {
   '/':         'Command Center',
   '/network':  'Live Network',
+  '/map':      'Leak Map',
   '/pressure': 'Pressure Analytics',
   '/report':   'AI Report',
   '/history':  'Event History',
@@ -76,6 +78,9 @@ function DashboardLayout() {
                 } />
                 <Route path="/network" element={
                   <NetworkPage network={network} leakReport={leakReport} />
+                } />
+                <Route path="/map" element={
+                  <MapPage network={network} leakReport={leakReport} />
                 } />
                 <Route path="/pressure" element={
                   <PressurePage network={network} leakReport={leakReport} />

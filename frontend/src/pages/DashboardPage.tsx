@@ -17,6 +17,7 @@ import { NetworkSnapshot, LeakReport } from '../types'
 import { MetricCard } from '../components/ui/MetricCard'
 import { LeakAlert } from '../components/LeakAlert'
 import { StatusIndicator } from '../components/ui/StatusIndicator'
+import { NetworkMap } from '../components/NetworkMap'
 import {
   getHealthColor, formatPressure, formatFlow,
   getScenarioLabel, cn
@@ -245,6 +246,14 @@ export function DashboardPage({ network, leakReport }: DashboardPageProps) {
               <div className="text-white/80 font-medium">{leakReport.location}</div>
             </div>
             <div>
+              <div className="text-xs text-white/40 mb-1">Coordinates (EPANET [GEODATA])</div>
+              <div className="text-white/80 font-medium font-mono">
+                {leakReport.latitude != null && leakReport.longitude != null
+                  ? `${leakReport.latitude.toFixed(6)}, ${leakReport.longitude.toFixed(6)}`
+                  : 'Not in .inp file'}
+              </div>
+            </div>
+            <div>
               <div className="text-xs text-white/40 mb-1">Detection Method</div>
               <div className="text-white/80 font-medium capitalize">{leakReport.detection_method}</div>
             </div>
@@ -267,6 +276,10 @@ export function DashboardPage({ network, leakReport }: DashboardPageProps) {
           </div>
         </motion.div>
       )}
+
+      <div className="glass-card overflow-hidden h-[380px] border border-white/[0.08]">
+        <NetworkMap network={network} leakReport={leakReport} className="h-full" />
+      </div>
     </div>
   )
 }

@@ -169,6 +169,8 @@ def _snapshot_flowing_points(city: str) -> List[Dict[str, Any]]:
                     "pressure": node.pressure,
                     "status": node.status,
                     "is_anomaly": bool(node.is_anomaly),
+                    "latitude": node.lat,
+                    "longitude": node.lng,
                     "updated_at": updated_at,
                 })
             return points

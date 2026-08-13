@@ -165,3 +165,25 @@ Any change you save here is picked up live by the running Maayan backend
 [BACKDROP]
 
 [END]
+
+; WGS84 (EPSG:4326) positions of every EPANET node. Placed after [END]
+; so EPANET 2.2 ignores this block. Maayan still reads it from this file
+; to place leaks on the live geographic map.
+[GEODATA]
+;ID              	Latitude        	Longitude
+ CITY            	4.0511          	9.7679          	;Map center Douala
+ J1              	4.0439          	9.7042          	;Akwa
+ J2              	4.0508          	9.6928          	;Bali
+ J3              	4.0642          	9.7088          	;Deido
+ J4              	4.0825          	9.6408          	;Bonaberi
+ J5              	4.0402          	9.7178          	;New Bell
+ J6              	4.0569          	9.7442          	;Ndokotti
+ J7              	4.0794          	9.7647          	;Makepe
+ J8              	4.0992          	9.7935          	;Logbessou
+ J9              	4.0819          	9.7436          	;Bonamoussadi
+ J10             	4.0697          	9.7572          	;Cite des Palmiers
+ J11             	4.0315          	9.7328          	;Village
+ J12             	4.0148          	9.7765          	;PK14
+ R1              	4.0378          	9.7515          	;Reservoir Bassa
+ R2              	4.0512          	9.8218          	;Reservoir Japoma
+ T1              	4.0465          	9.7010          	;Tank Akwa

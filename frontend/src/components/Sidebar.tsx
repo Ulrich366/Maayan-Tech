@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  LayoutDashboard, Network, BarChart3, FileText,
+  LayoutDashboard, Network, MapPin, BarChart3, FileText,
   History, Settings, Wifi, Droplets, LogOut
 } from 'lucide-react'
 import { cn } from '../utils'
@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext'
 const NAV_ITEMS = [
   { path: '/',         label: 'Dashboard',    icon: LayoutDashboard },
   { path: '/network',  label: 'Live Network', icon: Network         },
+  { path: '/map',      label: 'Leak Map',     icon: MapPin          },
   { path: '/pressure', label: 'Pressure',     icon: BarChart3       },
   { path: '/report',   label: 'AI Report',    icon: FileText        },
   { path: '/history',  label: 'History',      icon: History         },

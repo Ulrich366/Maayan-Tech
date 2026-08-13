@@ -36,6 +36,12 @@ from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict, field
 from loguru import logger
 
+from backend.epanet.geodata import (
+    map_center,
+    parse_inp_geodata,
+    resolve_leak_coordinates,
+)
+
 try:
     import wntr
     WNTR_AVAILABLE = True
@@ -62,6 +68,8 @@ class NodeState:
     is_anomaly: bool
     pressure_baseline: float
     pressure_drop: float
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 @dataclass
@@ -94,6 +102,7 @@ class NetworkSnapshot:
     city_label: str = ""
     title: str = ""
     infrastructure: List[Dict[str, Any]] = field(default_factory=list)
+    map_center: Optional[Dict[str, float]] = None
 
 
 class DoualaNeworkDefinition:
@@ -286,6 +295,7 @@ class EpanetSimulator:
         self._lock = threading.RLock()
         self._run_counter = 0
         self._inp_mtime: Optional[float] = None
+        self._geodata: Dict[str, tuple] = {}
         os.makedirs(self._tmp_dir, exist_ok=True)
         self._load_network()
 
@@ -310,6 +320,7 @@ class EpanetSimulator:
 
     def _load_network(self):
         """Load the real EPANET network file via WNTR and compute a live baseline."""
+        self._geodata = parse_inp_geodata(self.inp_file) if os.path.exists(self.inp_file) else {}
         if not WNTR_AVAILABLE:
             logger.warning("Running in SYNTHETIC fallback mode (WNTR not installed)")
             return
@@ -322,7 +333,11 @@ class EpanetSimulator:
             self.wn = wntr.network.WaterNetworkModel(self.inp_file)
             self.engine = "epanet"
             self._inp_mtime = os.path.getmtime(self.inp_file)
-            logger.info(f"Real EPANET network loaded via WNTR {wntr.__version__}: {self.inp_file}")
+            self._geodata = parse_inp_geodata(self.inp_file)
+            logger.info(
+                f"Real EPANET network loaded via WNTR {wntr.__version__}: {self.inp_file} "
+                f"({len(self._geodata)} geodata points from .inp)"
+            )
             self._compute_baseline()
         except Exception as e:
             logger.error(f"Failed to load EPANET network ({e}) — falling back to synthetic mode")
@@ -473,6 +488,7 @@ class EpanetSimulator:
                 except Exception:
                     pass
 
+            latlng = self._geodata.get(node_id)
             nodes.append(NodeState(
                 id=node_id,
                 name=meta["name"],
@@ -486,6 +502,8 @@ class EpanetSimulator:
                 is_anomaly=drop > 0.02,
                 pressure_baseline=round(baseline, 4),
                 pressure_drop=round(drop, 4),
+                lat=latlng[0] if latlng else None,
+                lng=latlng[1] if latlng else None,
             ))
 
         pipes = []
@@ -538,6 +556,7 @@ class EpanetSimulator:
             pressure = max(0.1, baseline - drop + diurnal)
             status = self._classify_node_status(node_id, drop, scenario_cfg)
 
+            latlng = self._geodata.get(node_id)
             nodes.append(NodeState(
                 id=node_id, name=node_data["name"], pressure=round(pressure, 3),
                 head=round(node_data["elev"] + pressure * 10.2, 2),
@@ -545,6 +564,8 @@ class EpanetSimulator:
                 elevation=node_data["elev"], x=node_data["x"], y=node_data["y"],
                 status=status, is_anomaly=drop > 0.02,
                 pressure_baseline=baseline, pressure_drop=round(max(0, drop), 3),
+                lat=latlng[0] if latlng else None,
+                lng=latlng[1] if latlng else None,
             ))
         return nodes
 
@@ -616,6 +637,15 @@ class EpanetSimulator:
         leak_nodes = sum(1 for n in nodes if n.status in ("leak", "burst", "warning"))
         health = max(0.0, 100.0 - (leak_nodes / len(nodes)) * 100 - (total_leakage / 15) * 30)
 
+        center = map_center(self._geodata)
+        infrastructure = []
+        for item in self.network_def.INFRASTRUCTURE:
+            row = dict(item)
+            pt = self._geodata.get(row["id"])
+            if pt:
+                row["lat"], row["lng"] = pt
+            infrastructure.append(row)
+
         return NetworkSnapshot(
             timestamp=self.simulation_time,
             scenario=self.current_scenario,
@@ -629,7 +659,8 @@ class EpanetSimulator:
             city=self.city,
             city_label=NETWORKS[self.city]["label"],
             title=self.network_def.TITLE,
-            infrastructure=list(self.network_def.INFRASTRUCTURE),
+            infrastructure=infrastructure,
+            map_center={"lat": center[0], "lng": center[1]} if center else None,
         )
 
     def get_node_info(self, node_id: str) -> Optional[Dict]:
@@ -655,6 +686,7 @@ class EpanetSimulator:
             "city_label": snapshot.city_label,
             "title": snapshot.title,
             "infrastructure": snapshot.infrastructure,
+            "map_center": snapshot.map_center,
             "system_health": float(snapshot.system_health),
             "total_demand": float(snapshot.total_demand),
             "total_leakage": float(snapshot.total_leakage),
@@ -667,9 +699,22 @@ class EpanetSimulator:
         """Known labels for continuous ML learning (simulation ground truth)."""
         from backend.ai.model_trainer import SCENARIO_TO_CLASS
         cfg = self.SCENARIOS.get(scenario, self.SCENARIOS["normal"])
+        leak_node = cfg.get("leak_node")
+        leak_pipe = cfg.get("leak_pipe")
+        pipe_rows = [
+            {"id": pid, "start_node": meta["from"], "end_node": meta["to"]}
+            for pid, meta in self.network_def.PIPES.items()
+        ]
+        lat, lng, source = resolve_leak_coordinates(
+            self._geodata, leak_node, leak_pipe, pipe_rows
+        )
         return {
             "scenario": scenario,
-            "leak_node": cfg.get("leak_node"),
+            "leak_node": leak_node,
+            "leak_pipe": leak_pipe,
             "leak_demand": float(cfg.get("leak_demand", 0.0)),
             "severity_class": SCENARIO_TO_CLASS.get(scenario, 0),
+            "latitude": lat,
+            "longitude": lng,
+            "geo_source": source,
         }

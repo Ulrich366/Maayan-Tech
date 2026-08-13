@@ -23,6 +23,8 @@ export interface NodeState {
   is_anomaly: boolean
   pressure_baseline: number
   pressure_drop: number
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface PipeState {
@@ -43,6 +45,8 @@ export interface InfrastructureNode {
   x: number
   y: number
   type: 'reservoir' | 'tank'
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface NetworkSnapshot {
@@ -59,6 +63,7 @@ export interface NetworkSnapshot {
   total_leakage: number
   system_health: number
   simulation_time: number
+  map_center?: { lat: number; lng: number } | null
 }
 
 // ── Networks (simulated cities) ───────────────────────────────────────────────
@@ -90,6 +95,11 @@ export interface LeakReport {
   detection_method: string
   timestamp: string
   alert_level: AlertLevel
+  latitude?: number | null
+  longitude?: number | null
+  geo_source?: string
+  trend_slope?: number
+  spatial_coherence?: number
 }
 
 // ── WebSocket Messages ────────────────────────────────────────────────────────

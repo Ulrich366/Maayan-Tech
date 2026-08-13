@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { NetworkDiagram } from '../components/NetworkDiagram'
+import { NetworkMap } from '../components/NetworkMap'
 import { StatusIndicator } from '../components/ui/StatusIndicator'
 import { NetworkSnapshot, NodeState, LeakReport } from '../types'
 import { formatPressure, formatFlow, getNodeStatusBg, cn } from '../utils'
@@ -16,16 +17,42 @@ interface NetworkPageProps {
 
 export function NetworkPage({ network, leakReport }: NetworkPageProps) {
   const [selectedNode, setSelectedNode] = useState<NodeState | null>(null)
+  const [view, setView] = useState<'map' | 'schematic'>('map')
 
   return (
     <div className="flex h-full overflow-hidden">
 
       {/* Network diagram — main area */}
       <div className="flex-1 relative bg-[#040d1a]">
-        <NetworkDiagram
-          network={network}
-          onNodeClick={setSelectedNode}
-        />
+        <div className="absolute top-4 right-4 z-[500] flex gap-1 glass-card p-1">
+          <button
+            onClick={() => setView('map')}
+            className={cn(
+              'px-3 py-1 rounded-md text-[11px] font-medium transition-colors',
+              view === 'map' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/40 hover:text-white/70'
+            )}
+          >
+            Geographic map
+          </button>
+          <button
+            onClick={() => setView('schematic')}
+            className={cn(
+              'px-3 py-1 rounded-md text-[11px] font-medium transition-colors',
+              view === 'schematic' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/40 hover:text-white/70'
+            )}
+          >
+            EPANET schematic
+          </button>
+        </div>
+
+        {view === 'map' ? (
+          <NetworkMap network={network} leakReport={leakReport} className="h-full" />
+        ) : (
+          <NetworkDiagram
+            network={network}
+            onNodeClick={setSelectedNode}
+          />
+        )}
 
         {/* Overlay stats */}
         {network && (

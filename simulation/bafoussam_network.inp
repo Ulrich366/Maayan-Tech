@@ -165,3 +165,25 @@ Any change you save here is picked up live by the running Maayan backend
 [BACKDROP]
 
 [END]
+
+; WGS84 (EPSG:4326) positions of every EPANET node. Placed after [END]
+; so EPANET 2.2 ignores this block. Maayan still reads it from this file
+; to place leaks on the live geographic map.
+[GEODATA]
+;ID              	Latitude        	Longitude
+ CITY            	5.4737          	10.4179         	;Map center Bafoussam
+ J1              	5.4785          	10.4218         	;Tamdja
+ J2              	5.4712          	10.4285         	;Kamkop
+ J3              	5.4668          	10.4355         	;Djeleng
+ J4              	5.4605          	10.4420         	;Tougang
+ J5              	5.4810          	10.4310         	;Famla
+ J6              	5.4848          	10.4235         	;Banengo
+ J7              	5.4882          	10.4160         	;Ndiengdam
+ J8              	5.4910          	10.4055         	;Kouogouo
+ J9              	5.4738          	10.4125         	;Nylon
+ J10             	5.4655          	10.4038         	;Zone Industrielle
+ J11             	5.4588          	10.4185         	;Kaptchou
+ J12             	5.4520          	10.3980         	;Kouekong
+ R1              	5.4955          	10.4200         	;Reservoir Mifi
+ R2              	5.5080          	10.3880         	;Reservoir Kouoptamo
+ T1              	5.4768          	10.4175         	;Tank Tamdja
