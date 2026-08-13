@@ -114,6 +114,56 @@ def _normalize_search_text(value: str) -> str:
     return " ".join(ascii_only.lower().split())
 
 
+PUBLIC_MAP_BASE_URL = os.getenv(
+    "PUBLIC_MAP_BASE_URL", "https://maayantech1.up.railway.app"
+).rstrip("/")
+
+
+def _google_maps_point_url(lat: Optional[float], lng: Optional[float]) -> Optional[str]:
+    if lat is None or lng is None:
+        return None
+    return f"https://maps.google.com/?q={lat},{lng}"
+
+
+def _google_maps_overview_url(points: List[Dict[str, Any]]) -> Optional[str]:
+    coords = [
+        (p.get("latitude"), p.get("longitude"))
+        for p in points
+        if p.get("latitude") is not None and p.get("longitude") is not None
+    ]
+    if not coords:
+        return None
+    if len(coords) == 1:
+        return _google_maps_point_url(coords[0][0], coords[0][1])
+    path = "/".join(f"{lat},{lng}" for lat, lng in coords)
+    return f"https://www.google.com/maps/dir/{path}"
+
+
+def _share_map_url(city: Optional[str], points: List[Dict[str, Any]]) -> str:
+    city_key = city or (str(points[0]["city"]) if points else "")
+    node_ids = [str(p.get("node_id")) for p in points if p.get("node_id")]
+    qs = []
+    if city_key:
+        qs.append(f"city={city_key}")
+    if node_ids:
+        qs.append(f"nodes={','.join(node_ids)}")
+    suffix = f"?{'&'.join(qs)}" if qs else ""
+    return f"{PUBLIC_MAP_BASE_URL}/share/flowing{suffix}"
+
+
+def _map_center(points: List[Dict[str, Any]]) -> Optional[Dict[str, float]]:
+    coords = [
+        (float(p["latitude"]), float(p["longitude"]))
+        for p in points
+        if p.get("latitude") is not None and p.get("longitude") is not None
+    ]
+    if not coords:
+        return None
+    lat = sum(c[0] for c in coords) / len(coords)
+    lng = sum(c[1] for c in coords) / len(coords)
+    return {"lat": round(lat, 6), "lng": round(lng, 6)}
+
+
 def _is_node_flowing(node, leak_node_id: Optional[str]) -> bool:
     """
     Phase-1 flowing rule: junction is flowing when it is not the active leak
@@ -159,6 +209,8 @@ def _snapshot_flowing_points(city: str) -> List[Dict[str, Any]]:
             points: List[Dict[str, Any]] = []
             for node in snap.nodes:
                 flowing = _is_node_flowing(node, leak_node_id)
+                lat = node.lat
+                lng = node.lng
                 points.append({
                     "external_id": f"{city_key}:{node.id}",
                     "city": city_key,
@@ -169,8 +221,9 @@ def _snapshot_flowing_points(city: str) -> List[Dict[str, Any]]:
                     "pressure": node.pressure,
                     "status": node.status,
                     "is_anomaly": bool(node.is_anomaly),
-                    "latitude": node.lat,
-                    "longitude": node.lng,
+                    "latitude": lat,
+                    "longitude": lng,
+                    "google_maps_url": _google_maps_point_url(lat, lng),
                     "updated_at": updated_at,
                 })
             return points
@@ -221,6 +274,8 @@ async def get_flowing_points(
     return JSONResponse(content=_safe_json({
         "count": len(points),
         "points": points,
+        "share_map_url": _share_map_url(city, points),
+        "google_maps_overview_url": _google_maps_overview_url(points),
         "generated_at": datetime.utcnow().isoformat() + "Z",
     }))
 
@@ -261,10 +316,80 @@ async def search_flowing_points(
 
     matches.sort(key=sort_key)
     trimmed = matches[:limit]
+    city_key = trimmed[0]["city"] if trimmed else None
     return JSONResponse(content=_safe_json({
         "query": q,
         "count": len(trimmed),
         "points": trimmed,
+        "share_map_url": _share_map_url(city_key, trimmed),
+        "google_maps_overview_url": _google_maps_overview_url(trimmed),
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+    }))
+
+
+@public_router.get("/public/flowing-map")
+async def get_public_flowing_map(
+    city: Optional[str] = Query(None, description="douala | bafoussam; omit for all"),
+    nodes: Optional[str] = Query(None, description="Comma-separated node ids to highlight"),
+    flowing_only: bool = Query(True),
+):
+    """
+    Unauthenticated map payload for WhatsApp share links.
+    Returns names, flowing flag, and WGS84 coordinates only.
+    """
+    wanted_nodes = {
+        part.strip().upper()
+        for part in (nodes or "").split(",")
+        if part.strip()
+    }
+    points = _collect_flowing_points(city)
+    if flowing_only:
+        points = [
+            p for p in points
+            if p.get("flowing") or (
+                wanted_nodes and str(p.get("node_id") or "").upper() in wanted_nodes
+            )
+        ]
+    if wanted_nodes:
+        highlighted = [
+            p for p in points
+            if str(p.get("node_id") or "").upper() in wanted_nodes
+        ]
+        others = [
+            p for p in points
+            if str(p.get("node_id") or "").upper() not in wanted_nodes
+        ]
+        # Keep requested junctions first so the shared map matches the WAHA list
+        points = highlighted + others
+
+    display = []
+    for point in points:
+        node_id = str(point.get("node_id") or "")
+        display.append({
+            "external_id": point.get("external_id"),
+            "city": point.get("city"),
+            "city_label": point.get("city_label"),
+            "node_id": node_id,
+            "name": point.get("name"),
+            "flowing": bool(point.get("flowing")),
+            "latitude": point.get("latitude"),
+            "longitude": point.get("longitude"),
+            "google_maps_url": point.get("google_maps_url") or _google_maps_point_url(
+                point.get("latitude"), point.get("longitude")
+            ),
+            "highlighted": node_id.upper() in wanted_nodes if wanted_nodes else bool(point.get("flowing")),
+        })
+
+    city_key = city or (display[0]["city"] if display else None)
+    city_label = display[0]["city_label"] if display else city_key
+    return JSONResponse(content=_safe_json({
+        "city": city_key,
+        "city_label": city_label,
+        "count": len(display),
+        "points": display,
+        "center": _map_center(display),
+        "share_map_url": _share_map_url(city_key, display),
+        "google_maps_overview_url": _google_maps_overview_url(display),
         "generated_at": datetime.utcnow().isoformat() + "Z",
     }))
 

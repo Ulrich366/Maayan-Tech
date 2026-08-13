@@ -13,6 +13,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { IoTPage } from './pages/IoTPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { LoginPage } from './pages/LoginPage'
+import { PublicFlowingMapPage } from './pages/PublicFlowingMapPage'
 import { useWebSocket } from './hooks/useWebSocket'
 import { useAuth } from './context/AuthContext'
 import { Scenario, Language } from './types'
@@ -117,6 +118,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/share/flowing" element={<PublicFlowingMapPage />} />
         <Route
           path="/*"
           element={
