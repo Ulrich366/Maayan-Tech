@@ -12,6 +12,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 
 from backend.iot.telemetry import registry as iot_registry
+from backend.gov.live_cache import update_live
+from backend.gov.reports import archive_incident_if_changed
 
 
 def _safe(obj: Any) -> Any:
@@ -87,20 +89,19 @@ async def simulation_broadcast_loop(simulator, detector, reporter, interval: flo
         try:
             await asyncio.sleep(interval)
 
-            if not manager.active_connections:
-                continue
-
             tick += 1
 
-            # Run simulation tick
+            # Always tick so the government portal stays live even with no
+            # operator dashboard connected.
             snap = simulator.run_simulation()
             snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
 
-            # Run leak detection (uses IoT-overridden pressures when live)
             report = detector.analyze(snap_dict)
             report_dict = detector.to_dict(report)
+            city = snap_dict.get("city") or getattr(simulator, "city", "douala")
+            update_live(city, snap_dict, report_dict, source="primary")
+            archive_incident_if_changed(city, report_dict, snap_dict)
 
-            # Compose broadcast payload (safe JSON types)
             payload = _safe({
                 "type": "network_update",
                 "tick": tick,
@@ -116,7 +117,8 @@ async def simulation_broadcast_loop(simulator, detector, reporter, interval: flo
                 },
             })
 
-            await manager.broadcast(payload)
+            if manager.active_connections:
+                await manager.broadcast(payload)
 
         except Exception as e:
             logger.error(f"Broadcast loop error: {e}")

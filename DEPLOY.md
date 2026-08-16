@@ -18,6 +18,18 @@
 |-------|-------|
 | Username | `admin` |
 | Password | `Maayan@2026` |
+| Portal | Water Utility |
+
+## Government administration login
+
+| Field | Value |
+|-------|-------|
+| Username | `gov` |
+| Password | `MaayanGov@2026` |
+| Portal | Administration |
+| URL | `/gov` |
+
+Government accounts are read-only. They see every linked utility in near real time and receive incident bulletins plus AI reports automatically. They cannot change scenarios, switch the operator network, or retrain models.
 
 ## Railway service configuration
 
@@ -29,6 +41,8 @@
 | `AUTH_ENABLED` | `true` |
 | `AUTH_USERNAME` | `admin` |
 | `AUTH_PASSWORD` | *(set in Railway secrets)* |
+| `GOV_USERNAME` | `gov` |
+| `GOV_PASSWORD` | *(set in Railway secrets)* |
 | `JWT_SECRET` | *(set in Railway secrets)* |
 | `GROQ_API_KEY` | *(set in Railway secrets)* |
 | `DEFAULT_CITY` | `douala` |

@@ -3,7 +3,7 @@
  */
 
 import { useState, useEffect } from 'react'
-import { Settings, Zap, Globe, Moon, Info, MapPin, Brain, RefreshCw } from 'lucide-react'
+import { Settings, Zap, Globe, Info, MapPin, Brain, RefreshCw, Landmark } from 'lucide-react'
 import { Scenario, Language, NetworkSnapshot } from '../types'
 import { useScenario, useNetworks, useMlStatus } from '../hooks/useApi'
 import { getScenarioLabel, cn } from '../utils'
@@ -76,6 +76,18 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
           <h1 className="text-lg font-semibold text-white">Settings</h1>
           <p className="text-xs text-white/40">Simulation control and display preferences</p>
         </div>
+      </div>
+
+      <div className="glass-card p-5 border border-amber-500/20 bg-amber-500/[0.04]">
+        <div className="flex items-center gap-2 mb-2">
+          <Landmark size={16} className="text-amber-400" />
+          <h2 className="text-sm font-semibold text-white">National administration</h2>
+        </div>
+        <p className="text-xs text-white/50 leading-relaxed">
+          This water utility is linked to the national administration portal. Live field data,
+          leak alerts, and AI reports are shared automatically with government officials.
+          No extra submit step is required.
+        </p>
       </div>
 
       {/* Network / City Selection */}

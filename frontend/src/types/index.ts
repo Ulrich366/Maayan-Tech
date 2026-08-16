@@ -176,3 +176,74 @@ export interface PressureDataPoint {
   time: string
   [nodeId: string]: string | number
 }
+
+// ── Government administration portal ──────────────────────────────────────────
+
+export interface GovUtilityLiveSummary {
+  updated_at?: string
+  source?: string
+  system_health?: number
+  total_leakage?: number
+  total_demand?: number
+  leak_detected?: boolean
+  severity?: string
+  location?: string
+  probability?: number
+  alert_level?: string
+  node_count?: number
+  leaking_nodes?: number
+  warning_nodes?: number
+  flowing_nodes?: number
+  scenario?: Scenario
+  city?: string
+  city_label?: string
+  engine?: 'epanet' | 'synthetic'
+}
+
+export interface GovUtility {
+  id: number
+  slug: string
+  name: string
+  city: string
+  region: string | null
+  operator_name: string | null
+  is_active: boolean
+  network_label: string
+  live: GovUtilityLiveSummary | null
+}
+
+export interface GovUtilitiesResponse {
+  count: number
+  live_count: number
+  alert_count: number
+  utilities: GovUtility[]
+}
+
+export interface GovLiveResponse {
+  utility: GovUtility
+  city: string
+  updated_at: string
+  source: string
+  network: NetworkSnapshot
+  leak_analysis: LeakReport
+  summary: GovUtilityLiveSummary
+}
+
+export interface OfficialReport {
+  id: number
+  utility_slug: string
+  created_at: string
+  report_type: 'incident' | 'ai'
+  title: string
+  body: string | null
+  language: Language
+  severity: string | null
+  location: string | null
+  leak_data: LeakReport | null
+  kpis: Record<string, unknown> | null
+}
+
+export interface OfficialReportsResponse {
+  total: number
+  reports: OfficialReport[]
+}

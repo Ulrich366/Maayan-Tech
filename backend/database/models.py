@@ -74,3 +74,33 @@ class IoTNode(Base):
     last_seen = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
     firmware_version = Column(String(20), nullable=True)
+
+
+class WaterUtility(Base):
+    """Water utility linked to the national administration portal."""
+    __tablename__ = "water_utilities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String(50), unique=True, nullable=False, index=True)
+    name = Column(String(200), nullable=False)
+    city = Column(String(50), nullable=False, index=True)
+    region = Column(String(100), nullable=True)
+    operator_name = Column(String(200), nullable=True)
+    is_active = Column(Boolean, default=True)
+
+
+class OfficialReport(Base):
+    """Automatic field reports visible to government officials."""
+    __tablename__ = "official_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    utility_slug = Column(String(50), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    report_type = Column(String(30), nullable=False)  # incident | ai
+    title = Column(String(300), nullable=False)
+    body = Column(Text, nullable=True)
+    language = Column(String(10), default="en")
+    severity = Column(String(20), nullable=True)
+    location = Column(String(200), nullable=True)
+    leak_data = Column(JSON, nullable=True)
+    kpis = Column(JSON, nullable=True)

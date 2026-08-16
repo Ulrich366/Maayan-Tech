@@ -28,10 +28,16 @@ from backend.epanet.simulator import EpanetSimulator
 from backend.ai.leak_detector import LeakDetectionEngine
 from backend.ai.llm_reporter import LLMReporter
 from backend.api.routes import router, public_router, set_services
-from backend.api.auth import auth_router, verify_ws_token
+from backend.api.auth import auth_router, verify_ws_token, ws_token_role, ROLE_OPERATOR
 from backend.api.websocket import manager, simulation_broadcast_loop
+from backend.api.gov_routes import gov_router
 from backend.iot.mqtt_ingest import start_mqtt_ingest, stop_mqtt_ingest
 from backend.iot.telemetry import registry as iot_registry
+from backend.database.connection import init_db
+from backend.gov.registry import seed_utilities
+from backend.gov.background import inactive_utility_tick_loop
+from backend.gov.live_cache import update_live
+from backend.gov.reports import archive_incident_if_changed
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -66,12 +72,29 @@ async def lifespan(app: FastAPI):
     """Startup and shutdown logic."""
     logger.info("Maayan backend starting up...")
 
+    init_db()
+    seed_utilities()
+
     # Inject services into routes
     set_services(simulator, detector, reporter)
+
+    # Prime live cache so the government portal has data immediately
+    try:
+        snap = simulator.run_simulation()
+        snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
+        report = detector.analyze(snap_dict)
+        report_dict = detector.to_dict(report)
+        update_live(simulator.city, snap_dict, report_dict, source="primary")
+        archive_incident_if_changed(simulator.city, report_dict, snap_dict)
+    except Exception as exc:
+        logger.warning(f"Could not prime government live cache: {exc}")
 
     # Start WebSocket broadcast loop
     broadcast_task = asyncio.create_task(
         simulation_broadcast_loop(simulator, detector, reporter, interval=SIM_INTERVAL)
+    )
+    inactive_task = asyncio.create_task(
+        inactive_utility_tick_loop(simulator, interval=10.0)
     )
 
     # Phase 2: optional MQTT subscriber for live ESP32/LoRa sensor nodes
@@ -84,9 +107,14 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     broadcast_task.cancel()
+    inactive_task.cancel()
     stop_mqtt_ingest()
     try:
         await broadcast_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await inactive_task
     except asyncio.CancelledError:
         pass
     logger.info("Maayan backend shut down cleanly.")
@@ -121,6 +149,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(public_router)
+app.include_router(gov_router)
 app.include_router(router)
 
 
@@ -157,6 +186,9 @@ async def root():
             "GET  /api/iot/nodes",
             "GET  /api/iot/status",
             "POST /api/iot/telemetry",
+            "GET  /api/gov/utilities",
+            "GET  /api/gov/utilities/{slug}/live",
+            "GET  /api/gov/reports",
             "WS   /ws",
         ],
     }
@@ -174,6 +206,7 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
         await websocket.close(code=1008, reason="Authentication required")
         return
 
+    role = ws_token_role(token)
     await manager.connect(websocket)
     try:
         # Send initial state immediately on connect
@@ -188,6 +221,7 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
             "leak_analysis": detector.to_dict(report),
             "iot": iot_registry.status(),
         })
+        update_live(simulator.city, snap_dict, detector.to_dict(report), source="primary")
 
         # Keep connection alive, handle incoming messages
         while True:
@@ -198,6 +232,12 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
                 try:
                     msg = json_lib.loads(data)
                     if msg.get("type") == "set_scenario":
+                        if role != ROLE_OPERATOR:
+                            await manager.send_to(websocket, {
+                                "type": "error",
+                                "message": "Operator access required",
+                            })
+                            continue
                         scenario = msg.get("scenario", "normal")
                         simulator.set_scenario(scenario)
                         await manager.send_to(websocket, {
@@ -205,6 +245,12 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
                             "scenario": scenario,
                         })
                     elif msg.get("type") == "set_network":
+                        if role != ROLE_OPERATOR:
+                            await manager.send_to(websocket, {
+                                "type": "error",
+                                "message": "Operator access required",
+                            })
+                            continue
                         city = msg.get("city", "douala")
                         ok = simulator.set_network(city)
                         await manager.send_to(websocket, {

@@ -1,12 +1,14 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { AuthRole } from '../lib/auth'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
+  role?: AuthRole
 }
 
-export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading } = useAuth()
+export function ProtectedRoute({ children, role }: ProtectedRouteProps) {
+  const { isAuthenticated, isLoading, role: userRole } = useAuth()
   const location = useLocation()
 
   if (isLoading) {
@@ -19,6 +21,14 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  if (role && userRole !== role) {
+    return <Navigate to={userRole === 'government' ? '/gov' : '/'} replace />
+  }
+
+  if (!role && userRole === 'government' && !location.pathname.startsWith('/gov')) {
+    return <Navigate to="/gov" replace />
   }
 
   return <>{children}</>

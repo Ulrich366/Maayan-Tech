@@ -3,7 +3,7 @@
  */
 
 import { useState, useCallback } from 'react'
-import { Scenario, Language, ReportResponse, HistoryResponse, NetworkListResponse } from '../types'
+import { Scenario, Language, ReportResponse, HistoryResponse, NetworkListResponse, GovUtilitiesResponse, GovLiveResponse, OfficialReportsResponse } from '../types'
 import { getToken, clearAuth } from '../lib/auth'
 import { getApiBase } from '../lib/apiBase'
 
@@ -206,4 +206,77 @@ export function useMlStatus() {
   }, [fetchStatus])
 
   return { status, fetchStatus, triggerRetrain, loading }
+}
+
+export function useGovUtilities() {
+  const [loading, setLoading] = useState(false)
+  const [data, setData] = useState<GovUtilitiesResponse | null>(null)
+
+  const fetchUtilities = useCallback(async () => {
+    setLoading(true)
+    try {
+      const result = await apiFetch<GovUtilitiesResponse>('/gov/utilities')
+      setData(result)
+      return result
+    } catch (e) {
+      console.error('Gov utilities error:', e)
+      return null
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  return { fetchUtilities, data, loading }
+}
+
+export function useGovLive(slug: string | null) {
+  const [loading, setLoading] = useState(false)
+  const [data, setData] = useState<GovLiveResponse | null>(null)
+
+  const fetchLive = useCallback(async (utilitySlug = slug) => {
+    if (!utilitySlug) return null
+    setLoading(true)
+    try {
+      const result = await apiFetch<GovLiveResponse>(`/gov/utilities/${utilitySlug}/live`)
+      setData(result)
+      return result
+    } catch (e) {
+      console.error('Gov live error:', e)
+      return null
+    } finally {
+      setLoading(false)
+    }
+  }, [slug])
+
+  return { fetchLive, data, loading }
+}
+
+export function useGovReports() {
+  const [loading, setLoading] = useState(false)
+  const [data, setData] = useState<OfficialReportsResponse | null>(null)
+
+  const fetchReports = useCallback(async (filters?: {
+    utility?: string
+    language?: Language
+    report_type?: 'incident' | 'ai'
+  }) => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (filters?.utility) params.set('utility', filters.utility)
+      if (filters?.language) params.set('language', filters.language)
+      if (filters?.report_type) params.set('report_type', filters.report_type)
+      const qs = params.toString()
+      const result = await apiFetch<OfficialReportsResponse>(`/gov/reports${qs ? `?${qs}` : ''}`)
+      setData(result)
+      return result
+    } catch (e) {
+      console.error('Gov reports error:', e)
+      return null
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  return { fetchReports, data, loading }
 }

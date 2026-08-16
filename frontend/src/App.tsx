@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
+import { GovSidebar } from './components/GovSidebar'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { DashboardPage } from './pages/DashboardPage'
 import { NetworkPage } from './pages/NetworkPage'
@@ -14,6 +15,9 @@ import { IoTPage } from './pages/IoTPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { LoginPage } from './pages/LoginPage'
 import { PublicFlowingMapPage } from './pages/PublicFlowingMapPage'
+import { GovOverviewPage } from './pages/GovOverviewPage'
+import { GovFieldPage } from './pages/GovFieldPage'
+import { GovReportsPage } from './pages/GovReportsPage'
 import { useWebSocket } from './hooks/useWebSocket'
 import { useAuth } from './context/AuthContext'
 import { Scenario, Language } from './types'
@@ -29,10 +33,16 @@ const PAGE_TITLES: Record<string, string> = {
   '/settings': 'Settings',
 }
 
+const GOV_TITLES: Record<string, string> = {
+  '/gov': 'National Overview',
+  '/gov/field': 'Live Field',
+  '/gov/reports': 'Official Reports',
+}
+
 function DashboardLayout() {
   const location = useLocation()
   const { isAuthenticated } = useAuth()
-  const { isConnected, network, leakReport, lastTick, sendMessage, connectionAttempt } =
+  const { isConnected, network, leakReport, sendMessage, connectionAttempt } =
     useWebSocket(isAuthenticated)
 
   const [scenario, setScenario] = useState<Scenario>('normal')
@@ -113,6 +123,51 @@ function DashboardLayout() {
   )
 }
 
+function GovLayout() {
+  const location = useLocation()
+  const title = location.pathname.startsWith('/gov/field')
+    ? 'Live Field'
+    : (GOV_TITLES[location.pathname] || 'National Administration')
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-[#040d1a]">
+      <GovSidebar />
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header className="flex items-center justify-between gap-3 px-6 py-4 border-b border-amber-500/10 bg-[#0a0d14]/80 backdrop-blur-sm">
+          <div>
+            <h1 className="text-lg font-semibold text-white">{title}</h1>
+            <p className="text-xs text-white/30 mt-0.5">
+              Read-only national view · data shared automatically from linked utilities
+            </p>
+          </div>
+          <span className="text-[10px] uppercase tracking-widest text-amber-400/80 border border-amber-500/20 rounded-full px-3 py-1">
+            Government portal
+          </span>
+        </header>
+        <main className="flex-1 overflow-hidden">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={location.pathname}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="h-full"
+            >
+              <Routes location={location}>
+                <Route path="/gov" element={<GovOverviewPage />} />
+                <Route path="/gov/field" element={<GovFieldPage />} />
+                <Route path="/gov/field/:slug" element={<GovFieldPage />} />
+                <Route path="/gov/reports" element={<GovReportsPage />} />
+              </Routes>
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -120,9 +175,17 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/share/flowing" element={<PublicFlowingMapPage />} />
         <Route
+          path="/gov/*"
+          element={
+            <ProtectedRoute role="government">
+              <GovLayout />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/*"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute role="operator">
               <DashboardLayout />
             </ProtectedRoute>
           }

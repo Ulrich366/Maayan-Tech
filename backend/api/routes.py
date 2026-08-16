@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from loguru import logger
 
 from backend.iot.telemetry import registry as iot_registry
-from backend.api.auth import require_auth, auth_router
+from backend.api.auth import require_auth, auth_router, require_operator, UserInfo
+from backend.gov.reports import archive_ai_report
 
 
 def _safe_json(obj: Any) -> Any:
@@ -477,7 +478,7 @@ async def list_networks():
 
 
 @router.post("/networks/select")
-async def select_network(request: NetworkSelectRequest):
+async def select_network(request: NetworkSelectRequest, _: UserInfo = Depends(require_operator)):
     """
     Switch the active EPANET city network live. Takes effect on the next
     simulation tick — no restart required.
@@ -522,7 +523,7 @@ async def get_latest_leak():
 # ── Scenario Control ──────────────────────────────────────────────────────────
 
 @router.post("/scenario", response_model=ScenarioResponse)
-async def set_scenario(request: ScenarioRequest):
+async def set_scenario(request: ScenarioRequest, _: UserInfo = Depends(require_operator)):
     """Switch the active simulation scenario."""
     if _simulator is None:
         raise HTTPException(503, "Simulator not ready")
@@ -558,7 +559,7 @@ async def set_scenario(request: ScenarioRequest):
 # ── AI Report ────────────────────────────────────────────────────────────────
 
 @router.get("/report")
-async def get_report(language: str = Query("en", regex="^(en|fr)$")):
+async def get_report(language: str = Query("en", regex="^(en|fr)$"), _: UserInfo = Depends(require_operator)):
     """Generate LLM-powered hydraulic engineering report."""
     if _simulator is None or _detector is None or _reporter is None:
         raise HTTPException(503, "Services not ready")
@@ -569,6 +570,14 @@ async def get_report(language: str = Query("en", regex="^(en|fr)$")):
     leak_dict = _detector.to_dict(leak_report)
 
     report_text = _reporter.generate_report(leak_dict, language=language)
+    archive_ai_report(
+        city=snap_dict.get("city") or getattr(_simulator, "city", "douala"),
+        report_text=report_text,
+        language=language,
+        leak=_safe_json(leak_dict),
+        network=snap_dict,
+        provider=_reporter.provider or "template",
+    )
 
     return JSONResponse(content={
         "report": report_text,
@@ -580,7 +589,7 @@ async def get_report(language: str = Query("en", regex="^(en|fr)$")):
 
 
 @router.post("/report")
-async def post_report(request: ReportRequest):
+async def post_report(request: ReportRequest, _: UserInfo = Depends(require_operator)):
     """Generate report with operator context."""
     if _simulator is None or _detector is None or _reporter is None:
         raise HTTPException(503, "Services not ready")
@@ -594,6 +603,14 @@ async def post_report(request: ReportRequest):
         leak_dict,
         language=request.language,
         additional_context=request.context,
+    )
+    archive_ai_report(
+        city=snap_dict.get("city") or getattr(_simulator, "city", "douala"),
+        report_text=report_text,
+        language=request.language,
+        leak=_safe_json(leak_dict),
+        network=snap_dict,
+        provider=_reporter.provider or "template",
     )
 
     return JSONResponse(content={
@@ -626,7 +643,7 @@ async def get_history(
 
 
 @router.delete("/history")
-async def clear_history():
+async def clear_history(_: UserInfo = Depends(require_operator)):
     """Clear all recorded history."""
     _history.clear()
     return {"message": "History cleared"}
@@ -674,7 +691,7 @@ async def get_ml_status():
 
 
 @router.post("/ml/retrain")
-async def trigger_ml_retrain():
+async def trigger_ml_retrain(_: UserInfo = Depends(require_operator)):
     """Manually schedule a background model retrain on all accumulated data."""
     if _detector is None:
         raise HTTPException(503, "Detector not ready")
@@ -682,7 +699,7 @@ async def trigger_ml_retrain():
 
 
 @router.post("/ml/feedback")
-async def submit_ml_feedback(request: MLFeedbackRequest):
+async def submit_ml_feedback(request: MLFeedbackRequest, _: UserInfo = Depends(require_operator)):
     """
     Submit operator-verified ground truth to improve models.
     If pressures are omitted, uses the current live network snapshot.
