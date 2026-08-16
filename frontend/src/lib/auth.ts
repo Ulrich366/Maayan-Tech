@@ -29,8 +29,21 @@ export function getStoredUsername(): string | null {
 }
 
 export function getStoredRole(): AuthRole {
-  const role = localStorage.getItem(ROLE_KEY)
-  return role === 'government' ? 'government' : 'operator'
+  const stored = localStorage.getItem(ROLE_KEY)
+  if (stored === 'government' || stored === 'operator') {
+    return stored
+  }
+  return roleFromToken(getToken()) || 'operator'
+}
+
+export function roleFromToken(token: string | null): AuthRole | null {
+  if (!token) return null
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return payload.role === 'government' ? 'government' : 'operator'
+  } catch {
+    return null
+  }
 }
 
 export function isAuthenticated(): boolean {

@@ -76,7 +76,7 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
         <div className="px-5 py-4 border-t border-white/[0.06] space-y-2">
           {username && (
             <div className="text-[10px] text-white/40 text-center truncate">
-              {username}
+              {username} · Utility operator
             </div>
           )}
           <button

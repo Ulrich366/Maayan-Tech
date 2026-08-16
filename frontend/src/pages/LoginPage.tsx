@@ -1,5 +1,5 @@
 import { useState, FormEvent } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Droplets, Lock, User, AlertCircle, Landmark, Building2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -8,7 +8,6 @@ import { cn } from '../utils'
 
 export function LoginPage() {
   const { login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/'
   const defaultPortal: AuthRole = from.startsWith('/gov') ? 'government' : 'operator'
@@ -25,11 +24,8 @@ export function LoginPage() {
     setLoading(true)
     try {
       const role = await login(username, password, portal)
-      if (role === 'government') {
-        navigate(from.startsWith('/gov') ? from : '/gov', { replace: true })
-      } else {
-        navigate(from.startsWith('/gov') ? '/' : from, { replace: true })
-      }
+      // Full reload so the government shell cannot reuse the operator dashboard.
+      window.location.assign(role === 'government' ? '/gov' : (from.startsWith('/gov') ? '/' : from))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     } finally {

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useLocation, Outlet } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
@@ -130,38 +130,22 @@ function GovLayout() {
     : (GOV_TITLES[location.pathname] || 'National Administration')
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#040d1a]">
+    <div className="flex h-screen overflow-hidden bg-[#07080c]">
       <GovSidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="flex items-center justify-between gap-3 px-6 py-4 border-b border-amber-500/10 bg-[#0a0d14]/80 backdrop-blur-sm">
+        <header className="flex items-center justify-between gap-3 px-6 py-4 border-b border-amber-500/15 bg-[#0c0e14]/90 backdrop-blur-sm">
           <div>
             <h1 className="text-lg font-semibold text-white">{title}</h1>
-            <p className="text-xs text-white/30 mt-0.5">
-              Read-only national view · data shared automatically from linked utilities
+            <p className="text-xs text-amber-200/50 mt-0.5">
+              National Water Administration · read-only oversight of linked utilities
             </p>
           </div>
-          <span className="text-[10px] uppercase tracking-widest text-amber-400/80 border border-amber-500/20 rounded-full px-3 py-1">
+          <span className="text-[10px] uppercase tracking-widest text-amber-300 border border-amber-500/30 rounded-full px-3 py-1 bg-amber-500/10">
             Government portal
           </span>
         </header>
         <main className="flex-1 overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="h-full"
-            >
-              <Routes location={location}>
-                <Route path="/gov" element={<GovOverviewPage />} />
-                <Route path="/gov/field" element={<GovFieldPage />} />
-                <Route path="/gov/field/:slug" element={<GovFieldPage />} />
-                <Route path="/gov/reports" element={<GovReportsPage />} />
-              </Routes>
-            </motion.div>
-          </AnimatePresence>
+          <Outlet />
         </main>
       </div>
     </div>
@@ -175,13 +159,18 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/share/flowing" element={<PublicFlowingMapPage />} />
         <Route
-          path="/gov/*"
+          path="/gov"
           element={
             <ProtectedRoute role="government">
               <GovLayout />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route index element={<GovOverviewPage />} />
+          <Route path="field" element={<GovFieldPage />} />
+          <Route path="field/:slug" element={<GovFieldPage />} />
+          <Route path="reports" element={<GovReportsPage />} />
+        </Route>
         <Route
           path="/*"
           element={
