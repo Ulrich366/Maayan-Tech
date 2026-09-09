@@ -4,14 +4,15 @@
 
 import { NetworkMap } from '../components/NetworkMap'
 import { LeakAlert } from '../components/LeakAlert'
-import { NetworkSnapshot, LeakReport } from '../types'
+import { NetworkSnapshot, LeakReport, LeakTendencies } from '../types'
 
 interface MapPageProps {
   network: NetworkSnapshot | null
   leakReport: LeakReport | null
+  leakTendencies?: LeakTendencies | null
 }
 
-export function MapPage({ network, leakReport }: MapPageProps) {
+export function MapPage({ network, leakReport, leakTendencies }: MapPageProps) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {leakReport && (
@@ -20,7 +21,7 @@ export function MapPage({ network, leakReport }: MapPageProps) {
         </div>
       )}
       <div className="flex-1 p-4 min-h-0">
-        <NetworkMap network={network} leakReport={leakReport} className="h-full" />
+        <NetworkMap network={network} leakReport={leakReport} leakTendencies={leakTendencies} className="h-full" />
       </div>
     </div>
   )

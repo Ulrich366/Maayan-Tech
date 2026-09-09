@@ -18,6 +18,7 @@ import { PublicFlowingMapPage } from './pages/PublicFlowingMapPage'
 import { GovOverviewPage } from './pages/GovOverviewPage'
 import { GovFieldPage } from './pages/GovFieldPage'
 import { GovReportsPage } from './pages/GovReportsPage'
+import { PipeAssetsPage } from './pages/PipeAssetsPage'
 import { useWebSocket } from './hooks/useWebSocket'
 import { useAuth } from './context/AuthContext'
 import { Scenario, Language } from './types'
@@ -30,6 +31,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/report':   'AI Report',
   '/history':  'Event History',
   '/iot':      'IoT Sensor Nodes',
+  '/pipes':    'Pipe Data',
   '/settings': 'Settings',
 }
 
@@ -42,7 +44,7 @@ const GOV_TITLES: Record<string, string> = {
 function DashboardLayout() {
   const location = useLocation()
   const { isAuthenticated } = useAuth()
-  const { isConnected, network, leakReport, sendMessage, connectionAttempt } =
+  const { isConnected, network, leakReport, leakTendencies, sendMessage, connectionAttempt } =
     useWebSocket(isAuthenticated)
 
   const [scenario, setScenario] = useState<Scenario>('normal')
@@ -85,13 +87,13 @@ function DashboardLayout() {
             >
               <Routes location={location}>
                 <Route path="/" element={
-                  <DashboardPage network={network} leakReport={leakReport} />
+                  <DashboardPage network={network} leakReport={leakReport} leakTendencies={leakTendencies} />
                 } />
                 <Route path="/network" element={
-                  <NetworkPage network={network} leakReport={leakReport} />
+                  <NetworkPage network={network} leakReport={leakReport} leakTendencies={leakTendencies} />
                 } />
                 <Route path="/map" element={
-                  <MapPage network={network} leakReport={leakReport} />
+                  <MapPage network={network} leakReport={leakReport} leakTendencies={leakTendencies} />
                 } />
                 <Route path="/pressure" element={
                   <PressurePage network={network} leakReport={leakReport} />
@@ -104,6 +106,9 @@ function DashboardLayout() {
                 } />
                 <Route path="/iot" element={
                   <IoTPage />
+                } />
+                <Route path="/pipes" element={
+                  <PipeAssetsPage network={network} leakTendencies={leakTendencies} />
                 } />
                 <Route path="/settings" element={
                   <SettingsPage

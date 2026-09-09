@@ -45,6 +45,9 @@ def _summarize(network: Dict[str, Any], leak: Dict[str, Any]) -> Dict[str, Any]:
         "city": network.get("city"),
         "city_label": network.get("city_label"),
         "engine": network.get("engine"),
+        "high_tendency_count": 0,
+        "critical_tendency_count": 0,
+        "top_tendency_pipe": None,
     }
 
 
@@ -53,18 +56,25 @@ def update_live(
     network: Dict[str, Any],
     leak_analysis: Dict[str, Any],
     source: str = "primary",
+    leak_tendencies: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Store the latest snapshot for a city and return the cached payload."""
     key = (city or "").lower().strip()
     if not key:
         return {}
+    summary = _summarize(network, leak_analysis)
+    if leak_tendencies:
+        summary["high_tendency_count"] = leak_tendencies.get("high_count", 0)
+        summary["critical_tendency_count"] = leak_tendencies.get("critical_count", 0)
+        summary["top_tendency_pipe"] = leak_tendencies.get("top_pipe_id")
     payload = {
         "city": key,
         "updated_at": _utc_now(),
         "source": source,
         "network": network,
         "leak_analysis": leak_analysis,
-        "summary": _summarize(network, leak_analysis),
+        "leak_tendencies": leak_tendencies,
+        "summary": summary,
     }
     with _lock:
         _live[key] = payload

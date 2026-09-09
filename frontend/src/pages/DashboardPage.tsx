@@ -13,24 +13,26 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, ReferenceLine
 } from 'recharts'
-import { NetworkSnapshot, LeakReport } from '../types'
+import { NetworkSnapshot, LeakReport, LeakTendencies } from '../types'
 import { MetricCard } from '../components/ui/MetricCard'
 import { LeakAlert } from '../components/LeakAlert'
 import { StatusIndicator } from '../components/ui/StatusIndicator'
 import { NetworkMap } from '../components/NetworkMap'
 import {
   getHealthColor, formatPressure, formatFlow,
-  getScenarioLabel, cn
+  getScenarioLabel, cn, getTendencyBandClass
 } from '../utils'
+import { Link } from 'react-router-dom'
 
 interface DashboardPageProps {
   network: NetworkSnapshot | null
   leakReport: LeakReport | null
+  leakTendencies?: LeakTendencies | null
 }
 
 const MAX_HISTORY = 60
 
-export function DashboardPage({ network, leakReport }: DashboardPageProps) {
+export function DashboardPage({ network, leakReport, leakTendencies }: DashboardPageProps) {
   const [pressureHistory, setPressureHistory] = useState<{ time: string; avg: number; min: number; max: number }[]>([])
   const tickRef = useRef(0)
 
@@ -137,6 +139,13 @@ export function DashboardPage({ network, leakReport }: DashboardPageProps) {
           icon={<Zap size={16} />}
           color="#f59e0b"
           subtitle="Pressure anomaly"
+        />
+        <MetricCard
+          title="High Tendency"
+          value={leakTendencies?.high_count ?? 0}
+          icon={<TrendingDown size={16} />}
+          color={(leakTendencies?.high_count ?? 0) > 0 ? '#f59e0b' : '#10b981'}
+          subtitle={leakTendencies?.top_pipe_id ? `Top ${leakTendencies.top_pipe_id}` : 'Relative ranking'}
         />
         <MetricCard
           title="Leak Probability"
@@ -277,8 +286,43 @@ export function DashboardPage({ network, leakReport }: DashboardPageProps) {
         </motion.div>
       )}
 
+      <div className="glass-card p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Leak tendency ranking</h2>
+            <p className="text-[11px] text-white/35 mt-0.5">
+              Asset condition + live EPANET stress · not a calendar forecast
+            </p>
+          </div>
+          <Link to="/pipes" className="text-[11px] text-cyan-400 hover:text-cyan-300">Edit pipe data</Link>
+        </div>
+        <div className="space-y-1.5">
+          {(leakTendencies?.pipes || []).slice(0, 6).map((row) => (
+            <div key={row.pipe_id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.02] border border-white/[0.04]">
+              <div>
+                <div className="text-xs font-mono text-white/80">{row.pipe_id}</div>
+                <div className="text-[10px] text-white/35">
+                  {row.start_node} → {row.end_node}
+                  {row.material ? ` · ${row.material}` : ''}
+                  {row.age_years != null ? ` · ${row.age_years} yr` : ''}
+                </div>
+              </div>
+              <span className={cn(
+                'text-[10px] uppercase tracking-wider px-2 py-1 rounded-full border',
+                getTendencyBandClass(row.band)
+              )}>
+                {row.tendency_pct.toFixed(0)}% · {row.band}
+              </span>
+            </div>
+          ))}
+          {!leakTendencies?.pipes?.length && (
+            <p className="text-xs text-white/40 py-4">Waiting for pipe ranking…</p>
+          )}
+        </div>
+      </div>
+
       <div className="glass-card overflow-hidden h-[380px] border border-white/[0.08]">
-        <NetworkMap network={network} leakReport={leakReport} className="h-full" />
+        <NetworkMap network={network} leakReport={leakReport} leakTendencies={leakTendencies} className="h-full" />
       </div>
     </div>
   )

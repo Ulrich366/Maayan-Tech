@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   LayoutDashboard, Network, MapPin, BarChart3, FileText,
-  History, Settings, Wifi, Droplets, LogOut
+  History, Settings, Wifi, Droplets, LogOut, Wrench
 } from 'lucide-react'
 import { cn } from '../utils'
 import { useAuth } from '../context/AuthContext'
@@ -15,7 +15,8 @@ const NAV_ITEMS = [
   { path: '/report',   label: 'AI Report',    icon: FileText        },
   { path: '/history',  label: 'History',      icon: History         },
   { path: '/iot',      label: 'IoT Nodes',    icon: Wifi            },
-  { path: '/settings', label: 'Settings',     icon: Settings        },
+  { path: '/pipes',    label: 'Pipe Data',     icon: Wrench           },
+  { path: '/settings', label: 'Settings',      icon: Settings         },
 ]
 
 interface SidebarProps {

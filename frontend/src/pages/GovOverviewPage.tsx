@@ -70,6 +70,7 @@ export function GovOverviewPage() {
                 <th className="text-left px-4 py-2 font-medium">Health</th>
                 <th className="text-left px-4 py-2 font-medium">Flowing</th>
                 <th className="text-left px-4 py-2 font-medium">Loss</th>
+                <th className="text-left px-4 py-2 font-medium">High tendency</th>
                 <th className="text-left px-4 py-2 font-medium">Updated</th>
               </tr>
             </thead>
@@ -107,6 +108,10 @@ export function GovOverviewPage() {
                     </td>
                     <td className="px-4 py-3 font-mono text-white/70">
                       {live ? formatFlow(live.total_leakage || 0) : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-amber-200/80">
+                      {live?.high_tendency_count ?? '—'}
+                      {live?.top_tendency_pipe ? ` · ${live.top_tendency_pipe}` : ''}
                     </td>
                     <td className="px-4 py-3 text-white/40 text-xs">
                       {live?.updated_at ? new Date(live.updated_at).toLocaleTimeString() : '—'}

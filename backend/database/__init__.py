@@ -7,11 +7,12 @@ from .models import (
     IoTNode,
     WaterUtility,
     OfficialReport,
+    PipeAsset,
 )
 
 __all__ = [
     "init_db", "get_db", "get_sync_db",
     "AsyncSessionLocal", "SyncSessionLocal",
     "Base", "LeakEvent", "PressureReading", "NetworkState", "IoTNode",
-    "WaterUtility", "OfficialReport",
+    "WaterUtility", "OfficialReport", "PipeAsset",
 ]

@@ -7,14 +7,15 @@
 import { useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { NetworkSnapshot, NodeState, LeakReport, InfrastructureNode } from '../types'
-import { formatPressure, formatFlow, getNodeStatusColor } from '../utils'
+import { NetworkSnapshot, NodeState, LeakReport, InfrastructureNode, LeakTendencies, PipeTendency } from '../types'
+import { formatPressure, formatFlow, getNodeStatusColor, getTendencyColor } from '../utils'
 
 import 'leaflet/dist/leaflet.css'
 
 interface NetworkMapProps {
   network: NetworkSnapshot | null
   leakReport: LeakReport | null
+  leakTendencies?: LeakTendencies | null
   className?: string
 }
 
@@ -55,9 +56,16 @@ function geoLookup(network: NetworkSnapshot): Record<string, [number, number]> {
   return out
 }
 
-export function NetworkMap({ network, leakReport, className }: NetworkMapProps) {
+export function NetworkMap({ network, leakReport, leakTendencies, className }: NetworkMapProps) {
   const geo = useMemo(() => (network ? geoLookup(network) : {}), [network])
   const allPoints = useMemo(() => Object.values(geo), [geo])
+  const tendencyByPipe = useMemo(() => {
+    const map: Record<string, PipeTendency> = {}
+    for (const row of leakTendencies?.pipes || []) {
+      map[row.pipe_id] = row
+    }
+    return map
+  }, [leakTendencies])
 
   const center: [number, number] = network?.map_center
     ? [network.map_center.lat, network.map_center.lng]
@@ -109,14 +117,19 @@ export function NetworkMap({ network, leakReport, className }: NetworkMapProps) 
           const to = geo[pipe.end_node]
           if (!from || !to) return null
           const isLeak = pipe.status === 'leak' || pipe.status === 'burst'
+          const tendency = tendencyByPipe[pipe.id]
+          const color = isLeak
+            ? '#ef4444'
+            : getTendencyColor(tendency?.band, tendency?.confirmed_leak)
+          const high = Boolean(tendency && tendency.tendency_pct >= 60)
           return (
             <Polyline
               key={pipe.id}
               positions={[from, to]}
               pathOptions={{
-                color: isLeak ? '#ef4444' : '#22d3ee',
-                weight: isLeak ? 5 : 3,
-                opacity: isLeak ? 0.95 : 0.55,
+                color,
+                weight: isLeak ? 5 : high ? 4 : 3,
+                opacity: isLeak ? 0.95 : high ? 0.85 : 0.55,
               }}
             >
               <Popup>
@@ -125,6 +138,13 @@ export function NetworkMap({ network, leakReport, className }: NetworkMapProps) 
                   <div>{pipe.start_node} → {pipe.end_node}</div>
                   <div>Flow {formatFlow(pipe.flow)} · {pipe.length} m · Ø {pipe.diameter} mm</div>
                   <div className="capitalize">Status: {pipe.status}</div>
+                  {tendency && (
+                    <div>
+                      Leak tendency {tendency.tendency_pct.toFixed(0)}% · {tendency.band}
+                      {tendency.material ? ` · ${tendency.material}` : ''}
+                      {tendency.age_years != null ? ` · ${tendency.age_years} yr` : ''}
+                    </div>
+                  )}
                 </div>
               </Popup>
             </Polyline>
@@ -225,9 +245,22 @@ export function NetworkMap({ network, leakReport, className }: NetworkMapProps) 
         <div className="text-[10px] text-white/40 mt-0.5">
           Positions from {network.title ? 'active .inp [GEODATA]' : 'EPANET file'}
         </div>
+        <div className="flex flex-wrap gap-2 mt-2 text-[10px] text-white/50">
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-cyan-400" /> Watch</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-yellow-400" /> Elevated</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> High</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-500" /> Critical</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" /> Leak</span>
+        </div>
         {leakReport?.detected && leakPos && (
           <div className="text-[11px] text-red-400 mt-1 font-medium">
             Leak {leakReport.node_id} · {leakPos[0].toFixed(5)}, {leakPos[1].toFixed(5)}
+          </div>
+        )}
+        {(leakTendencies?.high_count || 0) > 0 && (
+          <div className="text-[11px] text-amber-300 mt-1">
+            {leakTendencies?.high_count} high-tendency pipe{(leakTendencies?.high_count || 0) === 1 ? '' : 's'}
+            {leakTendencies?.top_pipe_id ? ` · top ${leakTendencies.top_pipe_id}` : ''}
           </div>
         )}
       </div>

@@ -81,6 +81,55 @@ export interface NetworkListResponse {
 
 // ── Leak Detection ────────────────────────────────────────────────────────────
 
+export type TendencyBand = 'watch' | 'elevated' | 'high' | 'critical'
+
+export interface PipeAsset {
+  city: string
+  pipe_id: string
+  start_node: string | null
+  end_node: string | null
+  length_m: number | null
+  diameter_mm: number | null
+  material: string | null
+  install_year: number | null
+  wall_thickness_mm: number | null
+  notes: string | null
+  source: string | null
+  attention_logged_at: string | null
+  updated_at: string | null
+  age_years: number | null
+}
+
+export interface PipeTendency {
+  pipe_id: string
+  city: string
+  start_node?: string
+  end_node?: string
+  diameter_mm?: number
+  material?: string | null
+  install_year?: number | null
+  age_years?: number | null
+  wall_thickness_mm?: number | null
+  expected_thickness_mm?: number
+  condition_score: number
+  hydraulic_score: number
+  tendency_pct: number
+  band: TendencyBand
+  attention_logged_at?: string | null
+  confirmed_leak: boolean
+}
+
+export interface LeakTendencies {
+  city: string
+  pipe_count: number
+  high_count: number
+  critical_count: number
+  top_pipe_id: string | null
+  pipes: PipeTendency[]
+  scored_at?: string
+  note?: string
+}
+
 export interface LeakReport {
   detected: boolean
   location: string
@@ -110,6 +159,7 @@ export interface WsMessage {
   timestamp?: number
   network?: NetworkSnapshot
   leak_analysis?: LeakReport
+  leak_tendencies?: LeakTendencies
   system?: SystemStatus
   message?: string
   scenario?: string
@@ -194,6 +244,9 @@ export interface GovUtilityLiveSummary {
   leaking_nodes?: number
   warning_nodes?: number
   flowing_nodes?: number
+  high_tendency_count?: number
+  critical_tendency_count?: number
+  top_tendency_pipe?: string | null
   scenario?: Scenario
   city?: string
   city_label?: string
@@ -226,6 +279,7 @@ export interface GovLiveResponse {
   source: string
   network: NetworkSnapshot
   leak_analysis: LeakReport
+  leak_tendencies?: LeakTendencies
   summary: GovUtilityLiveSummary
 }
 

@@ -11,6 +11,7 @@ from loguru import logger
 
 from backend.ai.leak_detector import LeakDetectionEngine
 from backend.epanet.simulator import NETWORKS, EpanetSimulator
+from backend.ai.leak_tendency import score_live_tendencies
 from backend.gov.live_cache import update_live
 from backend.gov.reports import archive_incident_if_changed
 
@@ -35,7 +36,11 @@ async def inactive_utility_tick_loop(primary_simulator: EpanetSimulator, interva
                 snap_dict = sim.to_json(snap)
                 report = detector.analyze(snap_dict)
                 report_dict = detector.to_dict(report)
-                update_live(city, snap_dict, report_dict, source="background")
+                tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
+                update_live(
+                    city, snap_dict, report_dict,
+                    source="background", leak_tendencies=tendencies,
+                )
                 archive_incident_if_changed(city, report_dict, snap_dict)
             await asyncio.sleep(interval)
         except asyncio.CancelledError:

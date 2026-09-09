@@ -3,7 +3,7 @@
  */
 
 import { useState, useCallback } from 'react'
-import { Scenario, Language, ReportResponse, HistoryResponse, NetworkListResponse, GovUtilitiesResponse, GovLiveResponse, OfficialReportsResponse } from '../types'
+import { Scenario, Language, ReportResponse, HistoryResponse, NetworkListResponse, GovUtilitiesResponse, GovLiveResponse, OfficialReportsResponse, PipeAsset, LeakTendencies } from '../types'
 import { getToken, clearAuth } from '../lib/auth'
 import { getApiBase } from '../lib/apiBase'
 
@@ -279,4 +279,44 @@ export function useGovReports() {
   }, [])
 
   return { fetchReports, data, loading }
+}
+
+export function usePipeAssets(city: string | null) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [assets, setAssets] = useState<PipeAsset[]>([])
+  const [tendencies, setTendencies] = useState<LeakTendencies | null>(null)
+
+  const fetchAssets = useCallback(async (cityKey = city) => {
+    if (!cityKey) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [assetRes, tendRes] = await Promise.all([
+        apiFetch<{ assets: PipeAsset[] }>(`/pipes/assets?city=${encodeURIComponent(cityKey)}`),
+        apiFetch<LeakTendencies>(`/pipes/tendencies?city=${encodeURIComponent(cityKey)}`),
+      ])
+      setAssets(assetRes.assets || [])
+      setTendencies(tendRes)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load pipe assets')
+    } finally {
+      setLoading(false)
+    }
+  }, [city])
+
+  const saveAsset = useCallback(async (
+    cityKey: string,
+    pipeId: string,
+    fields: Partial<PipeAsset> & { log_attention?: boolean; clear_attention?: boolean },
+  ) => {
+    const updated = await apiFetch<PipeAsset>(`/pipes/assets/${cityKey}/${pipeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(fields),
+    })
+    setAssets((prev) => prev.map((row) => (row.pipe_id === pipeId ? { ...row, ...updated } : row)))
+    return updated
+  }, [])
+
+  return { assets, tendencies, loading, error, fetchAssets, saveAsset }
 }

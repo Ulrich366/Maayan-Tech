@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { WsMessage, NetworkSnapshot, LeakReport } from '../types'
+import { WsMessage, NetworkSnapshot, LeakReport, LeakTendencies } from '../types'
 import { getToken } from '../lib/auth'
 import { getWsUrl } from '../lib/apiBase'
 
@@ -17,6 +17,7 @@ interface UseWebSocketReturn {
   isConnected: boolean
   network: NetworkSnapshot | null
   leakReport: LeakReport | null
+  leakTendencies: LeakTendencies | null
   lastTick: number
   sendMessage: (msg: object) => void
   connectionAttempt: number
@@ -30,6 +31,7 @@ export function useWebSocket(enabled = true): UseWebSocketReturn {
   const [isConnected, setIsConnected] = useState(false)
   const [network, setNetwork] = useState<NetworkSnapshot | null>(null)
   const [leakReport, setLeakReport] = useState<LeakReport | null>(null)
+  const [leakTendencies, setLeakTendencies] = useState<LeakTendencies | null>(null)
   const [lastTick, setLastTick] = useState(0)
   const [connectionAttempt, setConnectionAttempt] = useState(0)
 
@@ -38,11 +40,13 @@ export function useWebSocket(enabled = true): UseWebSocketReturn {
       case 'network_update':
         if (msg.network) setNetwork(msg.network)
         if (msg.leak_analysis) setLeakReport(msg.leak_analysis)
+        if (msg.leak_tendencies) setLeakTendencies(msg.leak_tendencies)
         if (msg.tick) setLastTick(msg.tick)
         break
       case 'connected':
         if (msg.network) setNetwork(msg.network)
         if (msg.leak_analysis) setLeakReport(msg.leak_analysis)
+        if (msg.leak_tendencies) setLeakTendencies(msg.leak_tendencies)
         break
       case 'heartbeat':
         break
@@ -124,5 +128,5 @@ export function useWebSocket(enabled = true): UseWebSocketReturn {
     }
   }, [connect, enabled])
 
-  return { isConnected, network, leakReport, lastTick, sendMessage, connectionAttempt }
+  return { isConnected, network, leakReport, leakTendencies, lastTick, sendMessage, connectionAttempt }
 }

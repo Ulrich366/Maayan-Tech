@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { NodeStatus, Severity, AlertLevel } from '../types'
+import { NodeStatus, Severity, AlertLevel, TendencyBand } from '../types'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -67,6 +67,25 @@ export function getScenarioLabel(scenario: string): string {
     case 'medium': return 'Medium Leak (J7)'
     case 'burst':  return 'Pipe Burst (P7)'
     default:       return scenario
+  }
+}
+
+export function getTendencyColor(band?: TendencyBand | string, confirmedLeak?: boolean): string {
+  if (confirmedLeak) return '#ef4444'
+  switch (band) {
+    case 'critical': return '#f97316'
+    case 'high': return '#f59e0b'
+    case 'elevated': return '#eab308'
+    default: return '#22d3ee'
+  }
+}
+
+export function getTendencyBandClass(band?: TendencyBand | string): string {
+  switch (band) {
+    case 'critical': return 'text-orange-400 border-orange-500/30 bg-orange-500/10'
+    case 'high': return 'text-amber-400 border-amber-500/30 bg-amber-500/10'
+    case 'elevated': return 'text-yellow-300 border-yellow-500/30 bg-yellow-500/10'
+    default: return 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10'
   }
 }
 

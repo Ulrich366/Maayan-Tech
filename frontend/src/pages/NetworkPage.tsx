@@ -7,15 +7,16 @@ import { motion } from 'framer-motion'
 import { NetworkDiagram } from '../components/NetworkDiagram'
 import { NetworkMap } from '../components/NetworkMap'
 import { StatusIndicator } from '../components/ui/StatusIndicator'
-import { NetworkSnapshot, NodeState, LeakReport } from '../types'
+import { NetworkSnapshot, NodeState, LeakReport, LeakTendencies } from '../types'
 import { formatPressure, formatFlow, getNodeStatusBg, cn } from '../utils'
 
 interface NetworkPageProps {
   network: NetworkSnapshot | null
   leakReport: LeakReport | null
+  leakTendencies?: LeakTendencies | null
 }
 
-export function NetworkPage({ network, leakReport }: NetworkPageProps) {
+export function NetworkPage({ network, leakReport, leakTendencies }: NetworkPageProps) {
   const [selectedNode, setSelectedNode] = useState<NodeState | null>(null)
   const [view, setView] = useState<'map' | 'schematic'>('map')
 
@@ -46,10 +47,11 @@ export function NetworkPage({ network, leakReport }: NetworkPageProps) {
         </div>
 
         {view === 'map' ? (
-          <NetworkMap network={network} leakReport={leakReport} className="h-full" />
+          <NetworkMap network={network} leakReport={leakReport} leakTendencies={leakTendencies} className="h-full" />
         ) : (
           <NetworkDiagram
             network={network}
+            leakTendencies={leakTendencies}
             onNodeClick={setSelectedNode}
           />
         )}

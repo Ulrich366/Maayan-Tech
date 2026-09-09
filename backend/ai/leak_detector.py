@@ -212,6 +212,8 @@ class StatisticalDetector:
             "localization_ratio": round(localization, 3),
             "method": "pressure-tendency",
             "scores": scores,
+            "slopes": {k: float(v) for k, v in slopes.items()},
+            "drops": {k: float(v) for k, v in drops.items()},
         }
 
     def classify_severity(self, pressure_drop: float) -> str:
@@ -412,6 +414,7 @@ class LeakDetectionEngine:
         self.ml = MLLeakDetector()
         self.learner = ContinuousLearner(self.ml)
         self.last_report: Optional[LeakReport] = None
+        self.last_slopes: Dict[str, float] = {}
 
     def analyze(self, snapshot_dict: Dict) -> LeakReport:
         nodes = snapshot_dict.get("nodes", [])
@@ -424,6 +427,9 @@ class LeakDetectionEngine:
         zone_names = {n["id"]: n.get("name", n["id"]) for n in nodes}
         report = self._combine(stat_result, ml_result, snapshot_dict, zone_names)
         self.last_report = report
+        self.last_slopes = {
+            k: float(v) for k, v in (stat_result.get("slopes") or {}).items()
+        }
 
         # Continuous learning: record labeled sample + maybe retrain
         self.learner.observe(snapshot_dict, self.to_dict(report))

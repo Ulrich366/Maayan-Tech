@@ -88,6 +88,16 @@ class IoTTelemetryRequest(BaseModel):
     status: str = "normal"
 
 
+class PipeAssetUpdate(BaseModel):
+    material: Optional[str] = None
+    install_year: Optional[int] = None
+    wall_thickness_mm: Optional[float] = None
+    notes: Optional[str] = None
+    diameter_mm: Optional[float] = None
+    log_attention: Optional[bool] = None
+    clear_attention: Optional[bool] = None
+
+
 def _verify_iot_ingest_key(x_maayan_key: Optional[str] = Header(None)):
     """Optional API key guard for the telemetry ingest endpoint."""
     expected = os.getenv("IOT_INGEST_API_KEY", "")
@@ -489,6 +499,85 @@ async def select_network(request: NetworkSelectRequest, _: UserInfo = Depends(re
     if not ok:
         raise HTTPException(400, f"Unknown network: {request.city}")
     return {"success": True, "active": _simulator.city}
+
+
+# ── Pipe assets + leak tendency ───────────────────────────────────────────────
+
+_ALLOWED_MATERIALS = {"pvc", "hdpe", "di", "ci", "ac", "steel"}
+
+
+@router.get("/pipes/assets")
+async def get_pipe_assets(city: Optional[str] = Query(None)):
+    """Utility pipe register keyed to EPANET pipe IDs (age, material, thickness)."""
+    from backend.ai.pipe_assets import list_pipe_assets
+    from backend.epanet.simulator import NETWORKS
+
+    city_key = (city or (_simulator.city if _simulator else "douala")).lower().strip()
+    if city_key not in NETWORKS:
+        raise HTTPException(400, f"Unknown city: {city_key}")
+    assets = list_pipe_assets(city_key)
+    return JSONResponse(content=_safe_json({
+        "city": city_key,
+        "count": len(assets),
+        "assets": assets,
+        "materials": sorted(_ALLOWED_MATERIALS),
+        "note": "Seeded defaults until the utility replaces them with surveyed records.",
+    }))
+
+
+@router.put("/pipes/assets/{city}/{pipe_id}")
+async def update_pipe_asset(
+    city: str,
+    pipe_id: str,
+    payload: PipeAssetUpdate,
+    _: UserInfo = Depends(require_operator),
+):
+    """Operator update of surveyed pipe condition data."""
+    from backend.ai.pipe_assets import upsert_pipe_asset, get_pipe_asset
+    from backend.epanet.simulator import NETWORKS
+
+    city_key = city.lower().strip()
+    if city_key not in NETWORKS:
+        raise HTTPException(400, f"Unknown city: {city_key}")
+    if payload.material and payload.material.lower() not in _ALLOWED_MATERIALS:
+        raise HTTPException(400, f"material must be one of {sorted(_ALLOWED_MATERIALS)}")
+    existing = get_pipe_asset(city_key, pipe_id)
+    if not existing:
+        raise HTTPException(404, f"Unknown pipe {pipe_id} in {city_key}")
+    fields = payload.model_dump(exclude_unset=True)
+    if fields.get("material"):
+        fields["material"] = fields["material"].lower()
+    updated = upsert_pipe_asset(city_key, pipe_id, fields)
+    return JSONResponse(content=_safe_json(updated))
+
+
+@router.get("/pipes/tendencies")
+async def get_pipe_tendencies(city: Optional[str] = Query(None)):
+    """Live leak-tendency ranking for every EPANET pipe in a city."""
+    from backend.ai.leak_tendency import score_live_tendencies
+    from backend.gov.live_cache import get_live
+    from backend.epanet.simulator import NETWORKS
+
+    city_key = (city or (_simulator.city if _simulator else "douala")).lower().strip()
+    if city_key not in NETWORKS:
+        raise HTTPException(400, f"Unknown city: {city_key}")
+    live = get_live(city_key)
+    if live and live.get("network"):
+        tendencies = live.get("leak_tendencies") or score_live_tendencies(
+            city_key, live["network"], live.get("leak_analysis"), _detector
+        )
+        return JSONResponse(content=_safe_json(tendencies))
+    if _simulator is None or _detector is None:
+        raise HTTPException(503, "Simulator not ready")
+    if _simulator.city != city_key:
+        raise HTTPException(404, f"No live field data yet for {city_key}")
+    snap = _simulator.run_simulation()
+    snap_dict = iot_registry.apply_to_snapshot(_simulator.to_json(snap))
+    report = _detector.analyze(snap_dict)
+    report_dict = _detector.to_dict(report)
+    return JSONResponse(content=_safe_json(
+        score_live_tendencies(city_key, snap_dict, report_dict, _detector)
+    ))
 
 
 # ── Leak Detection Endpoints ──────────────────────────────────────────────────

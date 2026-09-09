@@ -7,11 +7,12 @@
 
 import { useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { NetworkSnapshot, NodeState, PipeState } from '../types'
-import { getNodeStatusColor, formatPressure, formatFlow, cn } from '../utils'
+import { NetworkSnapshot, NodeState, LeakTendencies } from '../types'
+import { getNodeStatusColor, formatPressure, formatFlow, cn, getTendencyColor } from '../utils'
 
 interface NetworkDiagramProps {
   network: NetworkSnapshot | null
+  leakTendencies?: LeakTendencies | null
   width?: number
   height?: number
   onNodeClick?: (node: NodeState) => void
@@ -101,7 +102,7 @@ function Row({ label, value, alert }: { label: string; value: string; alert?: bo
   )
 }
 
-export function NetworkDiagram({ network, width, height, onNodeClick }: NetworkDiagramProps) {
+export function NetworkDiagram({ network, leakTendencies, width, height, onNodeClick }: NetworkDiagramProps) {
   const [hoveredNode, setHoveredNode] = useState<NodeState | null>(null)
   const [selectedNode, setSelectedNode] = useState<NodeState | null>(null)
 
@@ -122,6 +123,9 @@ export function NetworkDiagram({ network, width, height, onNodeClick }: NetworkD
   }
 
   const nodeMap = Object.fromEntries(network.nodes.map(n => [n.id, n]))
+  const tendencyByPipe = Object.fromEntries(
+    (leakTendencies?.pipes || []).map((row) => [row.pipe_id, row])
+  )
 
   // Reservoir/Tank pseudo-nodes — positions/labels come from the active
   // network's live snapshot, so they're correct for whichever city
@@ -187,9 +191,12 @@ export function NetworkDiagram({ network, width, height, onNodeClick }: NetworkD
         {network.pipes.map((pipe) => {
           const from = getCoord(pipe.start_node)
           const to = getCoord(pipe.end_node)
-          const color = getPipeColor(pipe.status)
-          const width = getPipeWidth(pipe.status)
+          const tendency = tendencyByPipe[pipe.id]
           const isLeak = pipe.status === 'leak' || pipe.status === 'burst'
+          const color = isLeak
+            ? getPipeColor(pipe.status)
+            : getTendencyColor(tendency?.band, tendency?.confirmed_leak)
+          const width = isLeak ? getPipeWidth(pipe.status) : (tendency && tendency.tendency_pct >= 60 ? 4 : getPipeWidth(pipe.status))
 
           return (
             <g key={pipe.id}>

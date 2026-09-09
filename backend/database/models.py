@@ -3,7 +3,7 @@ SQLAlchemy ORM models for the Maayan water leak detection system.
 """
 
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, JSON
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, JSON, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
 
 Base = declarative_base()
@@ -104,3 +104,26 @@ class OfficialReport(Base):
     location = Column(String(200), nullable=True)
     leak_data = Column(JSON, nullable=True)
     kpis = Column(JSON, nullable=True)
+
+
+class PipeAsset(Base):
+    """Utility-supplied pipe condition data, keyed to an EPANET pipe ID."""
+    __tablename__ = "pipe_assets"
+    __table_args__ = (
+        UniqueConstraint("city", "pipe_id", name="uq_pipe_asset_city_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    city = Column(String(50), nullable=False, index=True)
+    pipe_id = Column(String(20), nullable=False, index=True)
+    start_node = Column(String(20), nullable=True)
+    end_node = Column(String(20), nullable=True)
+    length_m = Column(Float, nullable=True)
+    diameter_mm = Column(Float, nullable=True)
+    material = Column(String(30), nullable=True)  # pvc, hdpe, di, ci, ac, steel
+    install_year = Column(Integer, nullable=True)
+    wall_thickness_mm = Column(Float, nullable=True)
+    notes = Column(Text, nullable=True)
+    source = Column(String(30), default="seed")  # seed | utility
+    attention_logged_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

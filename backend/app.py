@@ -38,6 +38,8 @@ from backend.gov.registry import seed_utilities
 from backend.gov.background import inactive_utility_tick_loop
 from backend.gov.live_cache import update_live
 from backend.gov.reports import archive_incident_if_changed
+from backend.ai.pipe_assets import seed_pipe_assets
+from backend.ai.leak_tendency import score_live_tendencies
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -74,6 +76,7 @@ async def lifespan(app: FastAPI):
 
     init_db()
     seed_utilities()
+    seed_pipe_assets()
 
     # Inject services into routes
     set_services(simulator, detector, reporter)
@@ -84,7 +87,11 @@ async def lifespan(app: FastAPI):
         snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
         report = detector.analyze(snap_dict)
         report_dict = detector.to_dict(report)
-        update_live(simulator.city, snap_dict, report_dict, source="primary")
+        tendencies = score_live_tendencies(simulator.city, snap_dict, report_dict, detector)
+        update_live(
+            simulator.city, snap_dict, report_dict,
+            source="primary", leak_tendencies=tendencies,
+        )
         archive_incident_if_changed(simulator.city, report_dict, snap_dict)
     except Exception as exc:
         logger.warning(f"Could not prime government live cache: {exc}")
@@ -189,6 +196,9 @@ async def root():
             "GET  /api/gov/utilities",
             "GET  /api/gov/utilities/{slug}/live",
             "GET  /api/gov/reports",
+            "GET  /api/pipes/assets",
+            "PUT  /api/pipes/assets/{city}/{pipe_id}",
+            "GET  /api/pipes/tendencies",
             "WS   /ws",
         ],
     }
@@ -213,15 +223,21 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
         snap = simulator.run_simulation()
         snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
         report = detector.analyze(snap_dict)
+        report_dict = detector.to_dict(report)
+        tendencies = score_live_tendencies(simulator.city, snap_dict, report_dict, detector)
 
         await manager.send_to(websocket, {
             "type": "connected",
             "message": "Connected to Maayan real-time feed",
             "network": snap_dict,
-            "leak_analysis": detector.to_dict(report),
+            "leak_analysis": report_dict,
+            "leak_tendencies": tendencies,
             "iot": iot_registry.status(),
         })
-        update_live(simulator.city, snap_dict, detector.to_dict(report), source="primary")
+        update_live(
+            simulator.city, snap_dict, report_dict,
+            source="primary", leak_tendencies=tendencies,
+        )
 
         # Keep connection alive, handle incoming messages
         while True:

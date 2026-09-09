@@ -14,6 +14,7 @@ from loguru import logger
 from backend.iot.telemetry import registry as iot_registry
 from backend.gov.live_cache import update_live
 from backend.gov.reports import archive_incident_if_changed
+from backend.ai.leak_tendency import score_live_tendencies
 
 
 def _safe(obj: Any) -> Any:
@@ -99,7 +100,8 @@ async def simulation_broadcast_loop(simulator, detector, reporter, interval: flo
             report = detector.analyze(snap_dict)
             report_dict = detector.to_dict(report)
             city = snap_dict.get("city") or getattr(simulator, "city", "douala")
-            update_live(city, snap_dict, report_dict, source="primary")
+            tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
+            update_live(city, snap_dict, report_dict, source="primary", leak_tendencies=tendencies)
             archive_incident_if_changed(city, report_dict, snap_dict)
 
             payload = _safe({
@@ -108,6 +110,7 @@ async def simulation_broadcast_loop(simulator, detector, reporter, interval: flo
                 "timestamp": time.time(),
                 "network": snap_dict,
                 "leak_analysis": report_dict,
+                "leak_tendencies": tendencies,
                 "iot": iot_registry.status(),
                 "system": {
                     "health": snap.system_health,
