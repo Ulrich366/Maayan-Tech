@@ -5,10 +5,11 @@
  */
 
 import { useEffect, useMemo } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from 'react-leaflet'
+import { MapContainer, CircleMarker, Polyline, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { NetworkSnapshot, NodeState, LeakReport, InfrastructureNode, LeakTendencies, PipeTendency } from '../types'
 import { formatPressure, formatFlow, getNodeStatusColor, getTendencyColor } from '../utils'
+import { DarkBasemap } from './DarkBasemap'
 
 import 'leaflet/dist/leaflet.css'
 
@@ -106,10 +107,7 @@ export function NetworkMap({ network, leakReport, leakTendencies, className }: N
         zoomControl
         attributionControl
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        />
+        <DarkBasemap />
         <FitToNetwork points={allPoints} city={network.city} />
 
         {network.pipes.map((pipe) => {

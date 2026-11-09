@@ -4,7 +4,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
+import { MapContainer, CircleMarker, Popup, useMap } from 'react-leaflet'
+import { DarkBasemap } from '../components/DarkBasemap'
 import L from 'leaflet'
 import { getApiBase } from '../lib/apiBase'
 
@@ -126,10 +127,7 @@ export function PublicFlowingMapPage() {
             zoomControl
             attributionControl
           >
-            <TileLayer
-              attribution='&copy; OpenStreetMap &copy; CARTO'
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            />
+            <DarkBasemap />
             <FitPoints points={positions} />
             {geoPoints.map((point) => {
               const mapsUrl = googleMapsUrl(point)
