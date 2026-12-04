@@ -256,7 +256,8 @@ class FirebaseRTDBClient:
                     online_flag and gateway_ok and reading_is_fresh(ts_ms, True)
                 )
                 usable = display_online and not fault
-                pressure = float(live.get("p") or 0.0)
+                raw_p = live.get("p")
+                pressure = float(raw_p) if raw_p is not None else 0.0
                 voltage = live.get("v")
                 reading = LiveNodeReading(
                     firebase_id=firebase_id,

@@ -216,7 +216,7 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
         <div className="glass-card p-4">
           <h2 className="text-sm font-semibold text-white mb-3">Node Status</h2>
           <div className="space-y-1.5 overflow-y-auto max-h-[240px]">
-            {network.nodes.map((node) => (
+            {(network.engine === 'firebase' ? network.nodes.filter(n => n.has_sensor) : network.nodes).map((node) => (
               <motion.div
                 key={node.id}
                 layout
@@ -236,7 +236,9 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-mono text-white/70">{node.pressure.toFixed(2)} bar</div>
+                  <div className="text-xs font-mono text-white/70">
+                    {node.status === 'offline' ? 'offline' : `${node.pressure.toFixed(2)} bar`}
+                  </div>
                   {node.pressure_drop > 0.1 && (
                     <div className="text-[10px] text-red-400 font-mono">-{node.pressure_drop.toFixed(2)}</div>
                   )}

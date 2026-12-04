@@ -4,8 +4,10 @@ Build operator snapshots from live Firebase pressure — never from EPANET solve
 
 from __future__ import annotations
 
+import statistics
 import time
-from typing import Any, Dict, Optional
+from collections import defaultdict, deque
+from typing import Any, DefaultDict, Deque, Dict, Optional
 
 from backend.epanet.geodata import map_center
 from backend.epanet.simulator import NetworkSnapshot, NodeState, PipeState
@@ -16,7 +18,8 @@ from backend.iot.firebase_rtdb import (
 )
 from backend.iot.telemetry import registry as iot_registry
 
-_baselines: Dict[str, float] = {}
+_pressure_windows: DefaultDict[str, Deque[float]] = defaultdict(lambda: deque(maxlen=40))
+_BASELINE_MIN_SAMPLES = 12
 
 
 def get_display_snapshot(simulator) -> Dict[str, Any]:
@@ -72,31 +75,30 @@ def _firebase_snapshot(simulator) -> Dict[str, Any]:
             pressure = reading.pressure
             baseline_key = f"{simulator.city}:{node_id}"
             if reading.usable:
-                prev = _baselines.get(baseline_key)
-                if prev is None:
-                    _baselines[baseline_key] = pressure
-                elif pressure > prev:
-                    _baselines[baseline_key] = pressure
-            baseline = _baselines.get(baseline_key, pressure)
-            drop = max(0.0, baseline - pressure) if reading.usable else 0.0
+                _pressure_windows[baseline_key].append(pressure)
+            samples = list(_pressure_windows[baseline_key])
+            if len(samples) >= _BASELINE_MIN_SAMPLES:
+                baseline = float(statistics.median(samples))
+                drop = max(0.0, baseline - pressure) if reading.usable else 0.0
+            else:
+                baseline = pressure
+                drop = 0.0
             if reading.fault:
                 status = "warning"
                 warning_count += 1
-            elif drop > 0.08:
-                status = "warning"
-                warning_count += 1
-            elif drop > 0.02:
+            elif drop > 0.05:
                 status = "warning"
                 warning_count += 1
             else:
                 status = "normal"
-            is_anomaly = bool(reading.usable and drop > 0.02)
+            is_anomaly = bool(reading.usable and drop > 0.05)
             online = True
             elev = live_meta.get("elev", meta["elev"])
             head = round(elev + pressure * 10.197, 2)
         else:
             pressure = 0.0
-            baseline = _baselines.get(f"{simulator.city}:{node_id}", 0.0)
+            samples = list(_pressure_windows.get(f"{simulator.city}:{node_id}", []))
+            baseline = float(statistics.median(samples)) if samples else 0.0
             drop = 0.0
             status = "offline"
             is_anomaly = False
