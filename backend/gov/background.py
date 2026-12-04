@@ -16,6 +16,19 @@ from backend.gov.live_cache import update_live
 from backend.gov.reports import archive_incident_if_changed
 
 
+def _tick_inactive_city(sim: EpanetSimulator, detector: LeakDetectionEngine, city: str) -> None:
+    snap = sim.run_simulation()
+    snap_dict = sim.to_json(snap)
+    report = detector.analyze(snap_dict)
+    report_dict = detector.to_dict(report)
+    tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
+    update_live(
+        city, snap_dict, report_dict,
+        source="background", leak_tendencies=tendencies,
+    )
+    archive_incident_if_changed(city, report_dict, snap_dict)
+
+
 async def inactive_utility_tick_loop(primary_simulator: EpanetSimulator, interval: float = 10.0):
     extras: Dict[str, EpanetSimulator] = {}
     for city in NETWORKS:
@@ -32,16 +45,7 @@ async def inactive_utility_tick_loop(primary_simulator: EpanetSimulator, interva
             for city, sim in extras.items():
                 if city == active:
                     continue
-                snap = await asyncio.to_thread(sim.run_simulation)
-                snap_dict = sim.to_json(snap)
-                report = detector.analyze(snap_dict)
-                report_dict = detector.to_dict(report)
-                tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
-                update_live(
-                    city, snap_dict, report_dict,
-                    source="background", leak_tendencies=tendencies,
-                )
-                archive_incident_if_changed(city, report_dict, snap_dict)
+                await asyncio.to_thread(_tick_inactive_city, sim, detector, city)
             await asyncio.sleep(interval)
         except asyncio.CancelledError:
             raise

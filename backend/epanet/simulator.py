@@ -307,14 +307,15 @@ class EpanetSimulator:
         """
         if city not in NETWORKS:
             return False
-        cfg = NETWORKS[city]
-        self.city = city
-        self.inp_file = cfg["inp"]
-        self.network_def = cfg["definition"]()
-        self.baseline_pressures = dict(self.network_def.FALLBACK_BASELINE_PRESSURES)
-        self.current_scenario = "normal"
-        self._inp_mtime = None
-        self._load_network()
+        with self._lock:
+            cfg = NETWORKS[city]
+            self.city = city
+            self.inp_file = cfg["inp"]
+            self.network_def = cfg["definition"]()
+            self.baseline_pressures = dict(self.network_def.FALLBACK_BASELINE_PRESSURES)
+            self.current_scenario = "normal"
+            self._inp_mtime = None
+            self._load_network()
         logger.info(f"Switched active network to: {city} ({self.inp_file})")
         return True
 
@@ -386,16 +387,17 @@ class EpanetSimulator:
         """
         Execute one real hydraulic solve and return the full network state.
         """
-        self._check_hot_reload()
-        self.simulation_time += 2.0  # internal tick clock (seconds)
+        with self._lock:
+            self._check_hot_reload()
+            self.simulation_time += 2.0  # internal tick clock (seconds)
 
-        if self.wn is not None:
-            try:
-                return self._run_epanet_tick()
-            except Exception as e:
-                logger.error(f"EPANET solve failed this tick ({e}) — using synthetic fallback for this tick only")
-                return self._run_synthetic_simulation()
-        return self._run_synthetic_simulation()
+            if self.wn is not None:
+                try:
+                    return self._run_epanet_tick()
+                except Exception as e:
+                    logger.error(f"EPANET solve failed this tick ({e}) — using synthetic fallback for this tick only")
+                    return self._run_synthetic_simulation()
+            return self._run_synthetic_simulation()
 
     # ── Real EPANET solve path ──────────────────────────────────────────────
 

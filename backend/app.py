@@ -29,17 +29,13 @@ from backend.ai.leak_detector import LeakDetectionEngine
 from backend.ai.llm_reporter import LLMReporter
 from backend.api.routes import router, public_router, set_services
 from backend.api.auth import auth_router, verify_ws_token, ws_token_role, ROLE_OPERATOR
-from backend.api.websocket import manager, simulation_broadcast_loop
+from backend.api.websocket import manager, simulation_broadcast_loop, compute_live_tick
 from backend.api.gov_routes import gov_router
 from backend.iot.mqtt_ingest import start_mqtt_ingest, stop_mqtt_ingest
-from backend.iot.telemetry import registry as iot_registry
 from backend.database.connection import init_db
 from backend.gov.registry import seed_utilities
 from backend.gov.background import inactive_utility_tick_loop
-from backend.gov.live_cache import update_live
-from backend.gov.reports import archive_incident_if_changed
 from backend.ai.pipe_assets import seed_pipe_assets
-from backend.ai.leak_tendency import score_live_tendencies
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -83,16 +79,7 @@ async def lifespan(app: FastAPI):
 
     # Prime live cache so the government portal has data immediately
     try:
-        snap = simulator.run_simulation()
-        snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
-        report = detector.analyze(snap_dict)
-        report_dict = detector.to_dict(report)
-        tendencies = score_live_tendencies(simulator.city, snap_dict, report_dict, detector)
-        update_live(
-            simulator.city, snap_dict, report_dict,
-            source="primary", leak_tendencies=tendencies,
-        )
-        archive_incident_if_changed(simulator.city, report_dict, snap_dict)
+        compute_live_tick(simulator, detector, source="primary")
     except Exception as exc:
         logger.warning(f"Could not prime government live cache: {exc}")
 
@@ -220,24 +207,13 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
     await manager.connect(websocket)
     try:
         # Send initial state immediately on connect
-        snap = simulator.run_simulation()
-        snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
-        report = detector.analyze(snap_dict)
-        report_dict = detector.to_dict(report)
-        tendencies = score_live_tendencies(simulator.city, snap_dict, report_dict, detector)
+        result = await asyncio.to_thread(compute_live_tick, simulator, detector, "primary")
 
         await manager.send_to(websocket, {
             "type": "connected",
             "message": "Connected to Maayan real-time feed",
-            "network": snap_dict,
-            "leak_analysis": report_dict,
-            "leak_tendencies": tendencies,
-            "iot": iot_registry.status(),
+            **result,
         })
-        update_live(
-            simulator.city, snap_dict, report_dict,
-            source="primary", leak_tendencies=tendencies,
-        )
 
         # Keep connection alive, handle incoming messages
         while True:
@@ -268,7 +244,7 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
                             })
                             continue
                         city = msg.get("city", "douala")
-                        ok = simulator.set_network(city)
+                        ok = await asyncio.to_thread(simulator.set_network, city)
                         await manager.send_to(websocket, {
                             "type": "network_changed",
                             "city": simulator.city,

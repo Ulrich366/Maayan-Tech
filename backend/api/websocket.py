@@ -6,6 +6,7 @@ Pushes network state + leak analysis to all connected clients every tick.
 import asyncio
 import json
 import math
+import threading
 import time
 from typing import Set, Dict, Any
 from fastapi import WebSocket, WebSocketDisconnect
@@ -75,6 +76,35 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+_tick_lock = threading.Lock()
+
+
+def compute_live_tick(simulator, detector, source: str = "primary") -> Dict[str, Any]:
+    """
+    One EPANET + leak-detection pass. Safe to run in a worker thread so the
+    FastAPI event loop can still serve login and health checks.
+    """
+    with _tick_lock:
+        snap = simulator.run_simulation()
+        snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
+        report = detector.analyze(snap_dict)
+        report_dict = detector.to_dict(report)
+        city = snap_dict.get("city") or getattr(simulator, "city", "douala")
+        tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
+        update_live(city, snap_dict, report_dict, source=source, leak_tendencies=tendencies)
+        archive_incident_if_changed(city, report_dict, snap_dict)
+        return _safe({
+            "network": snap_dict,
+            "leak_analysis": report_dict,
+            "leak_tendencies": tendencies,
+            "iot": iot_registry.status(),
+            "system": {
+                "health": snap.system_health,
+                "scenario": snap.scenario,
+                "total_demand": snap.total_demand,
+                "total_leakage": snap.total_leakage,
+            },
+        })
 
 
 async def simulation_broadcast_loop(simulator, detector, reporter, interval: float = 2.0):
@@ -93,32 +123,15 @@ async def simulation_broadcast_loop(simulator, detector, reporter, interval: flo
             tick += 1
 
             # Always tick so the government portal stays live even with no
-            # operator dashboard connected.
-            snap = simulator.run_simulation()
-            snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
-
-            report = detector.analyze(snap_dict)
-            report_dict = detector.to_dict(report)
-            city = snap_dict.get("city") or getattr(simulator, "city", "douala")
-            tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)
-            update_live(city, snap_dict, report_dict, source="primary", leak_tendencies=tendencies)
-            archive_incident_if_changed(city, report_dict, snap_dict)
-
-            payload = _safe({
+            # operator dashboard connected. Run EPANET off the event loop so
+            # /api/auth/login and /health stay responsive.
+            result = await asyncio.to_thread(compute_live_tick, simulator, detector, "primary")
+            payload = {
                 "type": "network_update",
                 "tick": tick,
                 "timestamp": time.time(),
-                "network": snap_dict,
-                "leak_analysis": report_dict,
-                "leak_tendencies": tendencies,
-                "iot": iot_registry.status(),
-                "system": {
-                    "health": snap.system_health,
-                    "scenario": snap.scenario,
-                    "total_demand": snap.total_demand,
-                    "total_leakage": snap.total_leakage,
-                },
-            })
+                **result,
+            }
 
             if manager.active_connections:
                 await manager.broadcast(payload)

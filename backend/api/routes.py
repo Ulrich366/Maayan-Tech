@@ -175,72 +175,60 @@ def _map_center(points: List[Dict[str, Any]]) -> Optional[Dict[str, float]]:
     return {"lat": round(lat, 6), "lng": round(lng, 6)}
 
 
-def _is_node_flowing(node, leak_node_id: Optional[str]) -> bool:
+def _is_node_flowing(node: Dict[str, Any], leak_node_id: Optional[str]) -> bool:
     """
     Phase-1 flowing rule: junction is flowing when it is not the active leak
     target and not flagged anomalous / leak / burst.
     """
-    status = (getattr(node, "status", "") or "").lower()
+    status = (node.get("status") or "").lower()
     if status in ("leak", "burst"):
         return False
-    if bool(getattr(node, "is_anomaly", False)):
+    if bool(node.get("is_anomaly")):
         return False
-    if leak_node_id and node.id == leak_node_id:
+    if leak_node_id and node.get("id") == leak_node_id:
         return False
     return True
 
 
 def _snapshot_flowing_points(city: str) -> List[Dict[str, Any]]:
-    """Build flowing-point payloads for one city without leaving it active."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-
+    """Build flowing-point payloads from the live cache — never switch EPANET cities."""
     from backend.epanet.simulator import NETWORKS
+    from backend.gov.live_cache import get_live
 
     city_key = city.lower().strip()
     if city_key not in NETWORKS:
         raise HTTPException(400, f"Unknown network: {city}")
 
-    with _simulator._lock:
-        previous_city = _simulator.city
-        switched = False
-        if previous_city != city_key:
-            if not _simulator.set_network(city_key):
-                raise HTTPException(400, f"Unknown network: {city}")
-            switched = True
+    live = get_live(city_key)
+    network = (live or {}).get("network") or {}
+    nodes = network.get("nodes") or []
+    if not nodes:
+        return []
 
-        try:
-            snap = _simulator.run_simulation()
-            snap_dict = _simulator.to_json(snap)
-            gt = snap_dict.get("ground_truth") or {}
-            leak_node_id = None if snap.scenario == "normal" else gt.get("leak_node")
-
-            updated_at = datetime.utcnow().isoformat() + "Z"
-            city_label = snap_dict.get("city_label") or NETWORKS[city_key]["label"]
-            points: List[Dict[str, Any]] = []
-            for node in snap.nodes:
-                flowing = _is_node_flowing(node, leak_node_id)
-                lat = node.lat
-                lng = node.lng
-                points.append({
-                    "external_id": f"{city_key}:{node.id}",
-                    "city": city_key,
-                    "city_label": city_label,
-                    "node_id": node.id,
-                    "name": node.name,
-                    "flowing": flowing,
-                    "pressure": node.pressure,
-                    "status": node.status,
-                    "is_anomaly": bool(node.is_anomaly),
-                    "latitude": lat,
-                    "longitude": lng,
-                    "google_maps_url": _google_maps_point_url(lat, lng),
-                    "updated_at": updated_at,
-                })
-            return points
-        finally:
-            if switched and previous_city != _simulator.city:
-                _simulator.set_network(previous_city)
+    leak = (live or {}).get("leak_analysis") or {}
+    leak_node_id = leak.get("node_id") if leak.get("detected") else None
+    updated_at = (live or {}).get("updated_at") or datetime.utcnow().isoformat() + "Z"
+    city_label = network.get("city_label") or NETWORKS[city_key]["label"]
+    points: List[Dict[str, Any]] = []
+    for node in nodes:
+        lat = node.get("lat")
+        lng = node.get("lng")
+        points.append({
+            "external_id": f"{city_key}:{node.get('id')}",
+            "city": city_key,
+            "city_label": city_label,
+            "node_id": node.get("id"),
+            "name": node.get("name"),
+            "flowing": _is_node_flowing(node, leak_node_id),
+            "pressure": node.get("pressure"),
+            "status": node.get("status"),
+            "is_anomaly": bool(node.get("is_anomaly")),
+            "latitude": lat,
+            "longitude": lng,
+            "google_maps_url": _google_maps_point_url(lat, lng),
+            "updated_at": updated_at,
+        })
+    return points
 
 
 def _collect_flowing_points(city: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -249,16 +237,8 @@ def _collect_flowing_points(city: Optional[str] = None) -> List[Dict[str, Any]]:
     if city:
         return _snapshot_flowing_points(city)
 
-    # Prefer the active city first (fast path), then switch once for the rest.
-    # Ordering keeps the lock/reloads predictable for Venda's 20-minute sync.
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-
-    ordered = [ _simulator.city ] + [
-        key for key in NETWORKS.keys() if key != _simulator.city
-    ]
     all_points: List[Dict[str, Any]] = []
-    for city_key in ordered:
+    for city_key in NETWORKS.keys():
         all_points.extend(_snapshot_flowing_points(city_key))
     return all_points
 
