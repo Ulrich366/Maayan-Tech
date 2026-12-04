@@ -2,7 +2,7 @@
 // Maayan TypeScript Type Definitions
 // ============================================================
 
-export type NodeStatus = 'normal' | 'warning' | 'leak' | 'burst'
+export type NodeStatus = 'normal' | 'warning' | 'leak' | 'burst' | 'offline'
 export type Scenario = 'normal' | 'small' | 'medium' | 'burst'
 export type AlertLevel = 'green' | 'yellow' | 'orange' | 'red'
 export type Severity = 'none' | 'low' | 'medium' | 'high' | 'burst'
@@ -25,6 +25,13 @@ export interface NodeState {
   pressure_drop: number
   lat?: number | null
   lng?: number | null
+  has_sensor?: boolean
+  online?: boolean | null
+  firebase_id?: string | null
+  fault?: number | null
+  cfg_ok?: boolean | null
+  voltage?: number | null
+  live_at?: number | null
 }
 
 export interface PipeState {
@@ -52,7 +59,7 @@ export interface InfrastructureNode {
 export interface NetworkSnapshot {
   timestamp: number
   scenario: Scenario
-  engine: 'epanet' | 'synthetic'
+  engine: 'epanet' | 'synthetic' | 'firebase'
   city: string
   city_label: string
   title: string
@@ -250,7 +257,7 @@ export interface GovUtilityLiveSummary {
   scenario?: Scenario
   city?: string
   city_label?: string
-  engine?: 'epanet' | 'synthetic'
+  engine?: 'epanet' | 'synthetic' | 'firebase'
 }
 
 export interface GovUtility {

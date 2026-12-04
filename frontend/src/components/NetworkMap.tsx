@@ -77,7 +77,7 @@ export function NetworkMap({ network, leakReport, leakTendencies, className }: N
       <div className={`flex items-center justify-center h-full text-white/30 text-sm ${className || ''}`}>
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin mx-auto mb-3" />
-          Connecting to live EPANET network...
+          Connecting to live network...
         </div>
       </div>
     )
@@ -181,6 +181,7 @@ export function NetworkMap({ network, leakReport, leakTendencies, className }: N
           if (!pos) return null
           const color = getNodeStatusColor(node.status)
           const isLeakNode = node.status === 'leak' || node.status === 'burst'
+          const dimmed = node.status === 'offline' || node.has_sensor === false
           return (
             <CircleMarker
               key={node.id}
@@ -189,14 +190,22 @@ export function NetworkMap({ network, leakReport, leakTendencies, className }: N
               pathOptions={{
                 color,
                 fillColor: color,
-                fillOpacity: 0.85,
+                fillOpacity: dimmed ? 0.25 : 0.85,
                 weight: 2,
+                opacity: dimmed ? 0.45 : 1,
               }}
             >
               <Popup>
                 <div className="text-xs space-y-0.5">
                   <div className="font-semibold">{node.name} ({node.id})</div>
-                  <div>Pressure {formatPressure(node.pressure)} · drop {formatPressure(node.pressure_drop)}</div>
+                  {node.has_sensor === false ? (
+                    <div>No live pressure sensor</div>
+                  ) : node.status === 'offline' ? (
+                    <div>Sensor offline</div>
+                  ) : (
+                    <div>Pressure {formatPressure(node.pressure)} · drop {formatPressure(node.pressure_drop)}</div>
+                  )}
+                  {node.firebase_id && <div>Firebase {node.firebase_id}</div>}
                   <div>Elevation {node.elevation} m · {node.status}</div>
                   <div className="font-mono">{pos[0].toFixed(5)}, {pos[1].toFixed(5)}</div>
                   <div className="text-[10px] text-slate-500 mt-1">Position from EPANET [GEODATA]</div>

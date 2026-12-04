@@ -419,20 +419,36 @@ class LeakDetectionEngine:
     def analyze(self, snapshot_dict: Dict) -> LeakReport:
         nodes = snapshot_dict.get("nodes", [])
         pipes = snapshot_dict.get("pipes", [])
+        live_firebase = snapshot_dict.get("engine") == "firebase"
 
-        stat_result = self.statistical.detect(nodes, pipes)
-        pressures = {n["id"]: n["pressure"] for n in nodes}
-        ml_result = self.ml.predict(pressures)
+        if live_firebase:
+            nodes = [
+                n for n in nodes
+                if n.get("has_sensor")
+                and n.get("status") != "offline"
+                and not n.get("fault")
+            ]
+            stat_result = self.statistical.detect(nodes, pipes)
+            ml_result = {
+                "anomaly": False,
+                "severity_class": 0,
+                "confidence": 0.0,
+                "located_node": None,
+            }
+        else:
+            stat_result = self.statistical.detect(nodes, pipes)
+            pressures = {n["id"]: n["pressure"] for n in nodes}
+            ml_result = self.ml.predict(pressures)
 
-        zone_names = {n["id"]: n.get("name", n["id"]) for n in nodes}
+        zone_names = {n["id"]: n.get("name", n["id"]) for n in snapshot_dict.get("nodes", [])}
         report = self._combine(stat_result, ml_result, snapshot_dict, zone_names)
         self.last_report = report
         self.last_slopes = {
             k: float(v) for k, v in (stat_result.get("slopes") or {}).items()
         }
 
-        # Continuous learning: record labeled sample + maybe retrain
-        self.learner.observe(snapshot_dict, self.to_dict(report))
+        if not live_firebase:
+            self.learner.observe(snapshot_dict, self.to_dict(report))
 
         return report
 

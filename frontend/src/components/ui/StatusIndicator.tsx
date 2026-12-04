@@ -14,6 +14,7 @@ const STATUS_CONFIG = {
   warning: { color: 'bg-amber-400',   label: 'Warning', glow: 'shadow-amber-400/50'   },
   leak:    { color: 'bg-red-500',     label: 'Leak',    glow: 'shadow-red-500/50'     },
   burst:   { color: 'bg-red-600',     label: 'Burst',   glow: 'shadow-red-600/60'     },
+  offline: { color: 'bg-slate-500',   label: 'Offline', glow: 'shadow-slate-500/40'   },
 }
 
 const SIZE_CONFIG = {

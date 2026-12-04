@@ -49,11 +49,12 @@ interface NodeTooltipProps {
 }
 
 function NodeTooltip({ node, x, y }: NodeTooltipProps) {
-  const statusColors = {
+  const statusColors: Record<string, string> = {
     normal:  'border-emerald-500/40 bg-emerald-500/10',
     warning: 'border-amber-500/40 bg-amber-500/10',
     leak:    'border-red-500/40 bg-red-500/10',
     burst:   'border-red-600/50 bg-red-600/15',
+    offline: 'border-slate-500/40 bg-slate-500/10',
   }
 
   const flip = x > VIEW_W * 0.65
@@ -75,16 +76,17 @@ function NodeTooltip({ node, x, y }: NodeTooltipProps) {
         <div className="font-bold text-white text-sm">{node.name}</div>
         <div className="text-white/50 text-[10px] font-mono">{node.id}</div>
         <div className="border-t border-white/10 pt-1.5 space-y-1">
-          <Row label="Pressure" value={formatPressure(node.pressure)} />
+          <Row label="Pressure" value={node.has_sensor === false || node.status === 'offline' ? 'No live reading' : formatPressure(node.pressure)} />
           <Row label="Baseline" value={formatPressure(node.pressure_baseline)} />
           <Row label="Drop" value={formatPressure(node.pressure_drop)} alert={node.pressure_drop > 0.3} />
-          <Row label="Demand" value={`${node.demand.toFixed(2)} L/s`} />
+          <Row label="Sensor" value={node.firebase_id || (node.has_sensor === false ? 'None' : 'Live')} />
           <Row label="Elevation" value={`${node.elevation} m`} />
         </div>
         <div className={cn(
           'capitalize text-center py-0.5 rounded font-semibold text-[10px] mt-1',
           node.status === 'normal' ? 'text-emerald-400' :
-          node.status === 'warning' ? 'text-amber-400' : 'text-red-400'
+          node.status === 'warning' ? 'text-amber-400' :
+          node.status === 'offline' ? 'text-slate-400' : 'text-red-400'
         )}>
           ● {node.status.toUpperCase()}
         </div>
@@ -315,7 +317,7 @@ export function NetworkDiagram({ network, leakTendencies, width, height, onNodeC
 
               {/* Pressure reading */}
               <text x={node.x} y={node.y + NODE_R + 14} textAnchor="middle" fill={isLeak ? color : 'rgba(255,255,255,0.4)'} fontSize="9" fontFamily="JetBrains Mono, monospace">
-                {node.pressure.toFixed(2)} bar
+                {node.has_sensor === false || node.status === 'offline' ? 'offline' : `${node.pressure.toFixed(2)} bar`}
               </text>
 
               {/* Zone name */}

@@ -32,6 +32,7 @@ from backend.api.auth import auth_router, verify_ws_token, ws_token_role, ROLE_O
 from backend.api.websocket import manager, simulation_broadcast_loop, compute_live_tick
 from backend.api.gov_routes import gov_router
 from backend.iot.mqtt_ingest import start_mqtt_ingest, stop_mqtt_ingest
+from backend.iot.firebase_rtdb import firebase_enabled, start_firebase_poller, stop_firebase_poller
 from backend.database.connection import init_db
 from backend.gov.registry import seed_utilities
 from backend.gov.background import inactive_utility_tick_loop
@@ -91,8 +92,10 @@ async def lifespan(app: FastAPI):
         inactive_utility_tick_loop(simulator, interval=10.0)
     )
 
-    # Phase 2: optional MQTT subscriber for live ESP32/LoRa sensor nodes
-    start_mqtt_ingest()
+    if firebase_enabled():
+        start_firebase_poller()
+    else:
+        start_mqtt_ingest()
 
     logger.info(f"Server ready at http://{APP_HOST}:{APP_PORT}")
     logger.info(f"API docs: http://{APP_HOST}:{APP_PORT}/docs")
@@ -102,6 +105,7 @@ async def lifespan(app: FastAPI):
     # Shutdown
     broadcast_task.cancel()
     inactive_task.cancel()
+    stop_firebase_poller()
     stop_mqtt_ingest()
     try:
         await broadcast_task
@@ -228,6 +232,12 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(
                             await manager.send_to(websocket, {
                                 "type": "error",
                                 "message": "Operator access required",
+                            })
+                            continue
+                        if firebase_enabled():
+                            await manager.send_to(websocket, {
+                                "type": "error",
+                                "message": "Live Firebase mode — simulated leak scenarios are disabled",
                             })
                             continue
                         scenario = msg.get("scenario", "normal")

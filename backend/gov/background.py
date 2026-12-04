@@ -17,8 +17,9 @@ from backend.gov.reports import archive_incident_if_changed
 
 
 def _tick_inactive_city(sim: EpanetSimulator, detector: LeakDetectionEngine, city: str) -> None:
-    snap = sim.run_simulation()
-    snap_dict = sim.to_json(snap)
+    from backend.iot.live_snapshot import get_display_snapshot
+
+    snap_dict = get_display_snapshot(sim)
     report = detector.analyze(snap_dict)
     report_dict = detector.to_dict(report)
     tendencies = score_live_tendencies(city, snap_dict, report_dict, detector)

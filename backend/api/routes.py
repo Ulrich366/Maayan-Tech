@@ -51,6 +51,13 @@ def set_services(simulator, detector, reporter):
     _reporter = reporter
 
 
+def _display_snapshot() -> Dict[str, Any]:
+    from backend.iot.live_snapshot import get_display_snapshot
+    if _simulator is None:
+        raise HTTPException(503, "Simulator not ready")
+    return get_display_snapshot(_simulator)
+
+
 # Public routes (login + machine-to-machine IoT ingest)
 public_router = APIRouter(prefix="/api", tags=["maayan-public"])
 
@@ -181,7 +188,11 @@ def _is_node_flowing(node: Dict[str, Any], leak_node_id: Optional[str]) -> bool:
     target and not flagged anomalous / leak / burst.
     """
     status = (node.get("status") or "").lower()
-    if status in ("leak", "burst"):
+    if status in ("leak", "burst", "offline"):
+        return False
+    if node.get("has_sensor") is False:
+        return False
+    if node.get("online") is False:
         return False
     if bool(node.get("is_anomaly")):
         return False
@@ -390,10 +401,7 @@ async def get_public_flowing_map(
 @router.get("/network")
 async def get_network():
     """Return the full network topology (nodes + pipes)."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-    snap = _simulator.run_simulation()
-    return JSONResponse(content=_safe_json(_simulator.to_json(snap)))
+    return JSONResponse(content=_safe_json(_display_snapshot()))
 
 
 @router.get("/network/state")
@@ -405,44 +413,42 @@ async def get_network_state():
 @router.get("/nodes")
 async def get_nodes():
     """Return all node states."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-    from dataclasses import asdict
-    snap = _simulator.run_simulation()
-    return JSONResponse(content=_safe_json({"nodes": [asdict(n) for n in snap.nodes]}))
+    snap_dict = _display_snapshot()
+    return JSONResponse(content=_safe_json({"nodes": snap_dict.get("nodes", [])}))
 
 
 @router.get("/nodes/{node_id}")
 async def get_node(node_id: str):
     """Return detailed state for a single node."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-    info = _simulator.get_node_info(node_id.upper())
-    if info is None:
-        raise HTTPException(404, f"Node {node_id} not found")
-    return info
+    snap_dict = _display_snapshot()
+    wanted = node_id.upper()
+    for node in snap_dict.get("nodes", []):
+        if node.get("id") == wanted:
+            return JSONResponse(content=_safe_json(node))
+    raise HTTPException(404, f"Node {node_id} not found")
 
 
 @router.get("/pressures")
 async def get_pressures():
     """Return current pressure readings for all nodes."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
-    snap = _simulator.run_simulation()
+    snap_dict = _display_snapshot()
     return JSONResponse(content=_safe_json({
-        "timestamp": snap.timestamp,
-        "scenario": snap.scenario,
+        "timestamp": snap_dict.get("timestamp"),
+        "scenario": snap_dict.get("scenario"),
+        "engine": snap_dict.get("engine"),
         "readings": [
             {
-                "node_id": n.id,
-                "name": n.name,
-                "pressure": n.pressure,
-                "baseline": n.pressure_baseline,
-                "pressure_drop": n.pressure_drop,
-                "is_anomaly": bool(n.is_anomaly),
-                "status": n.status,
+                "node_id": n.get("id"),
+                "name": n.get("name"),
+                "pressure": n.get("pressure"),
+                "baseline": n.get("pressure_baseline"),
+                "pressure_drop": n.get("pressure_drop"),
+                "is_anomaly": bool(n.get("is_anomaly")),
+                "status": n.get("status"),
+                "has_sensor": n.get("has_sensor"),
+                "online": n.get("online"),
             }
-            for n in snap.nodes
+            for n in snap_dict.get("nodes", [])
         ],
     }))
 
@@ -551,8 +557,7 @@ async def get_pipe_tendencies(city: Optional[str] = Query(None)):
         raise HTTPException(503, "Simulator not ready")
     if _simulator.city != city_key:
         raise HTTPException(404, f"No live field data yet for {city_key}")
-    snap = _simulator.run_simulation()
-    snap_dict = iot_registry.apply_to_snapshot(_simulator.to_json(snap))
+    snap_dict = _display_snapshot()
     report = _detector.analyze(snap_dict)
     report_dict = _detector.to_dict(report)
     return JSONResponse(content=_safe_json(
@@ -567,8 +572,7 @@ async def get_leaks():
     """Run full leak detection analysis and return LeakReport."""
     if _simulator is None or _detector is None:
         raise HTTPException(503, "Services not ready")
-    snap = _simulator.run_simulation()
-    snap_dict = _simulator.to_json(snap)
+    snap_dict = _display_snapshot()
     report = _detector.analyze(snap_dict)
     result = _safe_json(_detector.to_dict(report))
 
@@ -594,8 +598,12 @@ async def get_latest_leak():
 @router.post("/scenario", response_model=ScenarioResponse)
 async def set_scenario(request: ScenarioRequest, _: UserInfo = Depends(require_operator)):
     """Switch the active simulation scenario."""
+    from backend.iot.firebase_rtdb import firebase_enabled
+
     if _simulator is None:
         raise HTTPException(503, "Simulator not ready")
+    if firebase_enabled():
+        raise HTTPException(400, "Live Firebase mode — simulated leak scenarios are disabled")
 
     valid_scenarios = ["normal", "small", "medium", "burst"]
     scenario = request.scenario.lower()
@@ -633,8 +641,7 @@ async def get_report(language: str = Query("en", regex="^(en|fr)$"), _: UserInfo
     if _simulator is None or _detector is None or _reporter is None:
         raise HTTPException(503, "Services not ready")
 
-    snap = _simulator.run_simulation()
-    snap_dict = _simulator.to_json(snap)
+    snap_dict = _display_snapshot()
     leak_report = _detector.analyze(snap_dict)
     leak_dict = _detector.to_dict(leak_report)
 
@@ -663,8 +670,7 @@ async def post_report(request: ReportRequest, _: UserInfo = Depends(require_oper
     if _simulator is None or _detector is None or _reporter is None:
         raise HTTPException(503, "Services not ready")
 
-    snap = _simulator.run_simulation()
-    snap_dict = _simulator.to_json(snap)
+    snap_dict = _display_snapshot()
     leak_report = _detector.analyze(snap_dict)
     leak_dict = _detector.to_dict(leak_report)
 
@@ -726,18 +732,20 @@ async def get_status():
     if _simulator is None:
         return JSONResponse(content={"status": "initializing", "ready": False})
 
-    snap = _simulator.run_simulation()
+    snap_dict = _display_snapshot()
+    nodes = snap_dict.get("nodes") or []
     return JSONResponse(content=_safe_json({
         "status": "operational",
         "ready": True,
-        "scenario": _simulator.current_scenario,
-        "system_health": snap.system_health,
-        "total_demand": snap.total_demand,
-        "total_leakage": snap.total_leakage,
-        "active_leaks": sum(1 for n in snap.nodes if n.status in ("leak", "burst")),
-        "nodes_count": len(snap.nodes),
-        "pipes_count": len(snap.pipes),
-        "simulation_time": snap.simulation_time,
+        "scenario": snap_dict.get("scenario"),
+        "engine": snap_dict.get("engine"),
+        "system_health": snap_dict.get("system_health"),
+        "total_demand": snap_dict.get("total_demand"),
+        "total_leakage": snap_dict.get("total_leakage"),
+        "active_leaks": sum(1 for n in nodes if n.get("status") in ("leak", "burst")),
+        "nodes_count": len(nodes),
+        "pipes_count": len(snap_dict.get("pipes") or []),
+        "simulation_time": snap_dict.get("simulation_time"),
         "history_count": len(_history),
     }))
 
@@ -780,9 +788,12 @@ async def submit_ml_feedback(request: MLFeedbackRequest, _: UserInfo = Depends(r
         pressures = request.pressures
         city = _simulator.city
     else:
-        snap = _simulator.run_simulation()
-        snap_dict = _simulator.to_json(snap)
-        pressures = {n["id"]: n["pressure"] for n in snap_dict.get("nodes", [])}
+        snap_dict = _display_snapshot()
+        pressures = {
+            n["id"]: n["pressure"]
+            for n in snap_dict.get("nodes", [])
+            if n.get("has_sensor") and n.get("status") != "offline"
+        }
         city = snap_dict.get("city", "douala")
 
     _detector.learner.record_feedback(
@@ -830,53 +841,102 @@ async def ingest_iot_telemetry(
 
 @router.get("/iot/nodes")
 async def get_iot_nodes():
-    """Return IoT sensor node registry (Phase 2 hardware integration)."""
-    if _simulator is None:
-        raise HTTPException(503, "Simulator not ready")
+    """Return live Firebase sensor nodes only — no simulated fillers."""
+    from backend.iot.firebase_rtdb import firebase_enabled, client as firebase_client
 
-    snap = _simulator.run_simulation()
-    import random
+    if firebase_enabled():
+        firebase_client.refresh()
+        snap_dict = _display_snapshot() if _simulator is not None else {"nodes": []}
+        names = {n.get("id"): n.get("name") for n in snap_dict.get("nodes", [])}
+        coords = {
+            n.get("id"): (n.get("lat"), n.get("lng"))
+            for n in snap_dict.get("nodes", [])
+        }
+        iot_nodes = []
+        for reading in firebase_client.list_nodes():
+            lat, lng = coords.get(reading.node_id, (None, None))
+            status = "normal"
+            if reading.fault:
+                status = "warning"
+            elif not reading.display_online:
+                status = "offline"
+            iot_nodes.append({
+                "node_id": reading.node_id,
+                "firebase_id": reading.firebase_id,
+                "name": names.get(reading.node_id, reading.node_id),
+                "device_type": "mecitech-pressure",
+                "pressure": reading.pressure,
+                "voltage": reading.voltage,
+                "status": status,
+                "last_seen": reading.to_dict().get("last_seen"),
+                "cfg_ok": reading.cfg_ok,
+                "fault": reading.fault,
+                "online": reading.display_online,
+                "latitude": lat,
+                "longitude": lng,
+                "is_live": reading.display_online,
+            })
+        status = firebase_client.status()
+        return {
+            "nodes": iot_nodes,
+            "total": len(iot_nodes),
+            "live_count": status.get("live_nodes", 0),
+            "gateway": status.get("gateway"),
+            "ingest": status,
+        }
 
     live = {r.node_id: r for r in iot_registry.list_fresh()}
     iot_nodes = []
-    for node in snap.nodes:
-        reading = live.get(node.id)
-        if reading:
-            iot_nodes.append({
-                "node_id": node.id,
-                "name": node.name,
-                "device_type": reading.device_type,
-                "battery_level": reading.battery_level,
-                "rssi": reading.rssi,
-                "pressure": reading.pressure,
-                "status": reading.status,
-                "last_seen": reading.to_dict()["last_seen"],
-                "firmware_version": reading.firmware_version or "unknown",
-                "latitude": reading.latitude,
-                "longitude": reading.longitude,
-                "is_live": True,
-            })
-        else:
-            iot_nodes.append({
-                "node_id": node.id,
-                "name": node.name,
-                "device_type": "simulated",
-                "battery_level": round(random.uniform(72, 98), 1),
-                "rssi": round(random.uniform(-85, -45), 0),
-                "pressure": node.pressure,
-                "status": node.status,
-                "last_seen": datetime.utcnow().isoformat(),
-                "firmware_version": "1.0.0-sim",
-                "latitude": None,
-                "longitude": None,
-                "is_live": False,
-            })
-
+    for reading in live.values():
+        iot_nodes.append({
+            "node_id": reading.node_id,
+            "name": reading.node_id,
+            "device_type": reading.device_type,
+            "battery_level": reading.battery_level,
+            "rssi": reading.rssi,
+            "pressure": reading.pressure,
+            "status": reading.status,
+            "last_seen": reading.to_dict()["last_seen"],
+            "firmware_version": reading.firmware_version or "unknown",
+            "latitude": reading.latitude,
+            "longitude": reading.longitude,
+            "is_live": True,
+        })
     return {
         "nodes": iot_nodes,
         "total": len(iot_nodes),
         "live_count": len(live),
         "ingest": iot_registry.status(),
+    }
+
+
+@router.get("/iot/history")
+async def get_iot_history(
+    node: str = Query(..., description="Junction id (J1) or Firebase id (node1)"),
+    day: Optional[str] = Query(None, description="UTC day YYYY-MM-DD"),
+):
+    """One node, one UTC day of Firebase history — never the full tree."""
+    from backend.iot.firebase_rtdb import (
+        client as firebase_client,
+        firebase_enabled,
+        junction_to_firebase_id,
+    )
+
+    if not firebase_enabled():
+        raise HTTPException(400, "Firebase live ingest is not enabled")
+    firebase_id = node if node.lower().startswith("node") else junction_to_firebase_id(node)
+    if not firebase_id:
+        raise HTTPException(400, f"Cannot map {node} to a Firebase node id")
+    day_key = day or datetime.utcnow().strftime("%Y-%m-%d")
+    try:
+        history = firebase_client.fetch_day_history(firebase_id, day_key)
+    except Exception as exc:
+        raise HTTPException(502, f"Firebase history read failed: {exc}")
+    return {
+        "node": node,
+        "firebase_id": firebase_id,
+        "day": day_key,
+        "points": history or {},
     }
 
 

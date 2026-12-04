@@ -41,7 +41,11 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
     if (!network) return
     tickRef.current++
 
-    const pressures = network.nodes.map(n => n.pressure)
+    const liveNodes = network.engine === 'firebase'
+      ? network.nodes.filter(n => n.has_sensor && n.status !== 'offline')
+      : network.nodes
+    const pressures = liveNodes.map(n => n.pressure)
+    if (!pressures.length) return
     const avg = pressures.reduce((a, b) => a + b, 0) / pressures.length
     const min = Math.min(...pressures)
     const max = Math.max(...pressures)
@@ -55,12 +59,17 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
 
   const stats = useMemo(() => {
     if (!network) return null
-    const nodes = network.nodes
-    const healthy = nodes.filter(n => n.status === 'normal').length
-    const leaking = nodes.filter(n => n.status === 'leak' || n.status === 'burst').length
-    const warning = nodes.filter(n => n.status === 'warning').length
-    const avgPressure = nodes.reduce((s, n) => s + n.pressure, 0) / nodes.length
-    return { healthy, leaking, warning, avgPressure, total: nodes.length }
+    const nodes = network.engine === 'firebase'
+      ? network.nodes.filter(n => n.has_sensor)
+      : network.nodes
+    const live = nodes.filter(n => n.status !== 'offline')
+    const healthy = live.filter(n => n.status === 'normal').length
+    const leaking = live.filter(n => n.status === 'leak' || n.status === 'burst').length
+    const warning = live.filter(n => n.status === 'warning').length
+    const avgPressure = live.length
+      ? live.reduce((s, n) => s + n.pressure, 0) / live.length
+      : 0
+    return { healthy, leaking, warning, avgPressure, total: nodes.length, live: live.length }
   }, [network])
 
   if (!network) {
@@ -90,7 +99,7 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
           unit="%"
           icon={<Activity size={16} />}
           color={healthColor}
-          subtitle={getScenarioLabel(network.scenario)}
+          subtitle={getScenarioLabel(network.scenario, network.engine)}
         />
         <MetricCard
           title="Healthy Nodes"
@@ -110,12 +119,12 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
         />
         <MetricCard
           title="Water Loss"
-          value={formatFlow(network.total_leakage).split(' ')[0]}
-          unit="L/s"
+          value={network.engine === 'firebase' ? '—' : formatFlow(network.total_leakage).split(' ')[0]}
+          unit={network.engine === 'firebase' ? '' : 'L/s'}
           icon={<Droplets size={16} />}
-          color={network.total_leakage > 0 ? '#f97316' : '#10b981'}
-          subtitle={network.total_leakage > 0 ? 'Unaccounted loss' : 'No leakage'}
-          trend={network.total_leakage > 0 ? 'up' : 'stable'}
+          color={network.engine !== 'firebase' && network.total_leakage > 0 ? '#f97316' : '#10b981'}
+          subtitle={network.engine === 'firebase' ? 'Not in live telemetry' : network.total_leakage > 0 ? 'Unaccounted loss' : 'No leakage'}
+          trend={network.engine !== 'firebase' && network.total_leakage > 0 ? 'up' : 'stable'}
         />
         <MetricCard
           title="Avg Pressure"
@@ -127,11 +136,11 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
         />
         <MetricCard
           title="Total Demand"
-          value={network.total_demand.toFixed(1)}
-          unit="L/s"
+          value={network.engine === 'firebase' ? '—' : network.total_demand.toFixed(1)}
+          unit={network.engine === 'firebase' ? '' : 'L/s'}
           icon={<Server size={16} />}
           color="#60a5fa"
-          subtitle="Consumer demand"
+          subtitle={network.engine === 'firebase' ? 'Not in live telemetry' : 'Consumer demand'}
         />
         <MetricCard
           title="Warning Nodes"
@@ -291,7 +300,7 @@ export function DashboardPage({ network, leakReport, leakTendencies }: Dashboard
           <div>
             <h2 className="text-sm font-semibold text-white">Leak tendency ranking</h2>
             <p className="text-[11px] text-white/35 mt-0.5">
-              Asset condition + live EPANET stress · not a calendar forecast
+              Asset condition + live sensor stress · not a calendar forecast
             </p>
           </div>
           <Link to="/pipes" className="text-[11px] text-cyan-400 hover:text-cyan-300">Edit pipe data</Link>

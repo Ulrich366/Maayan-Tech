@@ -8,7 +8,7 @@ import { NetworkDiagram } from '../components/NetworkDiagram'
 import { NetworkMap } from '../components/NetworkMap'
 import { StatusIndicator } from '../components/ui/StatusIndicator'
 import { NetworkSnapshot, NodeState, LeakReport, LeakTendencies } from '../types'
-import { formatPressure, formatFlow, getNodeStatusBg, cn } from '../utils'
+import { formatPressure, getNodeStatusBg, cn } from '../utils'
 
 interface NetworkPageProps {
   network: NetworkSnapshot | null
@@ -60,10 +60,10 @@ export function NetworkPage({ network, leakReport, leakTendencies }: NetworkPage
         {network && (
           <div className="absolute top-4 left-4 flex gap-2">
             {[
-              { label: 'Normal',  count: network.nodes.filter(n => n.status === 'normal').length,  color: '#10b981' },
+              { label: 'Live',    count: network.nodes.filter(n => n.has_sensor && n.status !== 'offline').length, color: '#10b981' },
               { label: 'Warning', count: network.nodes.filter(n => n.status === 'warning').length, color: '#f59e0b' },
-              { label: 'Leak',    count: network.nodes.filter(n => n.status === 'leak').length,    color: '#ef4444' },
-              { label: 'Burst',   count: network.nodes.filter(n => n.status === 'burst').length,   color: '#dc2626' },
+              { label: 'Offline', count: network.nodes.filter(n => n.status === 'offline' || n.has_sensor === false).length, color: '#64748b' },
+              { label: 'Leak',    count: network.nodes.filter(n => n.status === 'leak' || n.status === 'burst').length, color: '#ef4444' },
             ].map(({ label, count, color }) => (
               <div key={label} className="glass-card px-3 py-1.5 flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: color }} />
@@ -105,7 +105,9 @@ export function NetworkPage({ network, leakReport, leakTendencies }: NetworkPage
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-mono text-white/70">{node.pressure.toFixed(2)}</div>
+                  <div className="text-xs font-mono text-white/70">
+                    {node.has_sensor === false || node.status === 'offline' ? '—' : node.pressure.toFixed(2)}
+                  </div>
                   <div className="text-[10px] text-white/30">bar</div>
                 </div>
               </div>
@@ -134,10 +136,10 @@ export function NetworkPage({ network, leakReport, leakTendencies }: NetworkPage
 
             <div className="space-y-2">
               {[
-                { label: 'Pressure',   value: formatPressure(selectedNode.pressure),          alert: false },
+                { label: 'Pressure',   value: selectedNode.has_sensor === false || selectedNode.status === 'offline' ? 'No live reading' : formatPressure(selectedNode.pressure), alert: false },
                 { label: 'Baseline',   value: formatPressure(selectedNode.pressure_baseline), alert: false },
                 { label: 'Drop',       value: formatPressure(selectedNode.pressure_drop),     alert: selectedNode.pressure_drop > 0.3 },
-                { label: 'Demand',     value: formatFlow(selectedNode.demand),                alert: false },
+                { label: 'Sensor',     value: selectedNode.firebase_id || (selectedNode.has_sensor ? 'Live' : 'None'), alert: false },
                 { label: 'Head',       value: `${selectedNode.head.toFixed(1)} m`,            alert: false },
                 { label: 'Elevation',  value: `${selectedNode.elevation} m ASL`,              alert: false },
               ].map(({ label, value, alert }) => (

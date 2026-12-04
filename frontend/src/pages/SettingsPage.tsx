@@ -18,8 +18,8 @@ interface SettingsPageProps {
 
 // Kept in sync with backend.epanet.simulator.NETWORKS
 const CITIES: { id: string; label: string; description: string }[] = [
-  { id: 'douala',    label: 'Douala, Littoral Region',  description: '12 junctions · Coastal network fed by the Bassa & Japoma reservoirs.' },
-  { id: 'bafoussam', label: 'Bafoussam, West Region',    description: '12 junctions · Highland-plateau network (~1500m) fed by the Mifi reservoir.' },
+  { id: 'douala',    label: 'Douala, Littoral Region',  description: 'Live Firebase network/01 · node1→Akwa (J1), node2→Bali (J2).' },
+  { id: 'bafoussam', label: 'Bafoussam, West Region',    description: 'No live Firebase mapping — sensors show offline until a network id is bound.' },
 ]
 
 function buildScenarios(network?: NetworkSnapshot | null): { id: Scenario; description: string; risk: string }[] {
@@ -74,7 +74,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
         </div>
         <div>
           <h1 className="text-lg font-semibold text-white">Settings</h1>
-          <p className="text-xs text-white/40">Simulation control and display preferences</p>
+          <p className="text-xs text-white/40">Live data source and display preferences</p>
         </div>
       </div>
 
@@ -94,12 +94,11 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
       <div className="glass-card p-5">
         <div className="flex items-center gap-2 mb-4">
           <MapPin size={16} className="text-cyan-400" />
-          <h2 className="text-sm font-semibold text-white">Simulated Network</h2>
+          <h2 className="text-sm font-semibold text-white">Utility Network</h2>
         </div>
         <p className="text-xs text-white/30 mb-3">
-          Each municipality maps to a real, independently-editable EPANET .inp file under
-          simulation/. Open it in EPANET Desktop and save — your edits reflect on this
-          dashboard live, within one simulation tick.
+          Douala is bound to live MECITECH Firebase pressure nodes. EPANET remains the
+          pipe map only — simulated junction pressures and leak scenarios are off.
         </p>
         <div className="space-y-3">
           {CITIES.map(({ id, label, description }) => (
@@ -129,7 +128,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
         </div>
       </div>
 
-      {/* Scenario Control */}
+      {network?.engine !== 'firebase' && (
       <div className="glass-card p-5">
         <div className="flex items-center gap-2 mb-4">
           <Zap size={16} className="text-cyan-400" />
@@ -170,6 +169,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
           ))}
         </div>
       </div>
+      )}
 
       {/* Language */}
       <div className="glass-card p-5">
@@ -202,7 +202,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
         </div>
       </div>
 
-      {/* Simulation Speed */}
+      {network?.engine !== 'firebase' && (
       <div className="glass-card p-5">
         <div className="flex items-center gap-2 mb-4">
           <Zap size={16} className="text-amber-400" />
@@ -231,6 +231,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
           </p>
         </div>
       </div>
+      )}
 
       {/* ML Continuous Learning */}
       <div className="glass-card p-5">
@@ -280,7 +281,7 @@ export function SettingsPage({ currentScenario, onScenarioChange, language, onLa
             { label: 'Network', value: network?.city_label || 'Douala, Littoral Region' },
             { label: 'Nodes', value: `${network?.nodes.length ?? 12} junctions` },
             { label: 'Pipes', value: `${network?.pipes.length ?? 18} segments` },
-            { label: 'Simulation', value: 'EPANET 2.2 / WNTR' },
+            { label: 'Data source', value: network?.engine === 'firebase' ? 'Live Firebase RTDB' : 'EPANET 2.2 / WNTR' },
             { label: 'ML Models', value: 'Continuous (IF + RF + GB)' },
             { label: 'LLM', value: 'Groq (Llama 3.3 70B)' },
           ].map(({ label, value }) => (

@@ -145,13 +145,19 @@ export function useIoTNodes() {
   const [loading, setLoading] = useState(false)
   const [nodes, setNodes] = useState<unknown[]>([])
   const [liveCount, setLiveCount] = useState(0)
+  const [gateway, setGateway] = useState<Record<string, unknown> | null>(null)
 
   const fetchNodes = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await apiFetch<{ nodes: unknown[]; live_count?: number }>('/iot/nodes')
+      const data = await apiFetch<{
+        nodes: unknown[]
+        live_count?: number
+        gateway?: Record<string, unknown>
+      }>('/iot/nodes')
       setNodes(data.nodes)
       setLiveCount(data.live_count ?? 0)
+      setGateway(data.gateway ?? null)
     } catch (e) {
       console.error('IoT nodes error:', e)
     } finally {
@@ -159,7 +165,7 @@ export function useIoTNodes() {
     }
   }, [])
 
-  return { fetchNodes, nodes, liveCount, loading }
+  return { fetchNodes, nodes, liveCount, gateway, loading }
 }
 
 export interface MlLearningStatus {

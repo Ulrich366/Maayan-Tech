@@ -70,6 +70,13 @@ class NodeState:
     pressure_drop: float
     lat: Optional[float] = None
     lng: Optional[float] = None
+    has_sensor: bool = True
+    online: Optional[bool] = None
+    firebase_id: Optional[str] = None
+    fault: Optional[int] = None
+    cfg_ok: Optional[bool] = None
+    voltage: Optional[float] = None
+    live_at: Optional[float] = None
 
 
 @dataclass

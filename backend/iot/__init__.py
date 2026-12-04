@@ -1,1 +1,1 @@
-"""Phase 2 IoT ingestion — MQTT + HTTP telemetry from ESP32/LoRa nodes."""
+"""Live IoT ingestion — Firebase RTDB, MQTT, and HTTP telemetry."""

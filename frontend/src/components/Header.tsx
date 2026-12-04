@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion'
-import { Bell, RefreshCw, Cpu, FlaskConical, MapPin } from 'lucide-react'
+import { Bell, RefreshCw, Cpu, FlaskConical, MapPin, Radio } from 'lucide-react'
 import { ConnectionBadge } from './ui/ConnectionBadge'
 import { useScenario, useNetworks } from '../hooks/useApi'
 import { Scenario } from '../types'
-import { getScenarioLabel, cn } from '../utils'
+import { cn } from '../utils'
 import { formatTime } from '../utils'
 
 interface HeaderProps {
@@ -14,7 +14,7 @@ interface HeaderProps {
   onScenarioChange?: (s: Scenario) => void
   lastUpdate: Date | null
   leakCount?: number
-  engine?: 'epanet' | 'synthetic'
+  engine?: 'epanet' | 'synthetic' | 'firebase'
   city?: string
   onCityChange?: (city: string) => void
 }
@@ -68,12 +68,14 @@ export function Header({
         {engine && (
           <div className={cn(
             'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border',
-            engine === 'epanet'
-              ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
-              : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+            engine === 'firebase'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : engine === 'epanet'
+                ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
           )}>
-            {engine === 'epanet' ? <Cpu size={12} /> : <FlaskConical size={12} />}
-            {engine === 'epanet' ? 'Real EPANET 2.2' : 'Synthetic Fallback'}
+            {engine === 'firebase' ? <Radio size={12} /> : engine === 'epanet' ? <Cpu size={12} /> : <FlaskConical size={12} />}
+            {engine === 'firebase' ? 'Live Firebase' : engine === 'epanet' ? 'Real EPANET 2.2' : 'Synthetic Fallback'}
           </div>
         )}
 
@@ -99,28 +101,29 @@ export function Header({
           </div>
         )}
 
-        {/* Scenario selector */}
-        <div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-1 border border-white/[0.08]">
-          {SCENARIOS.map((s) => (
-            <button
-              key={s}
-              onClick={() => handleScenarioChange(s)}
-              disabled={loading}
-              className={cn(
-                'px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 capitalize border',
-                scenario === s
-                  ? SCENARIO_COLORS[s]
-                  : 'text-white/40 border-transparent hover:text-white/70 hover:bg-white/[0.05]'
-              )}
-            >
-              {loading && scenario === s ? (
-                <RefreshCw className="w-3 h-3 animate-spin" />
-              ) : (
-                s
-              )}
-            </button>
-          ))}
-        </div>
+        {engine !== 'firebase' && (
+          <div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-1 border border-white/[0.08]">
+            {SCENARIOS.map((s) => (
+              <button
+                key={s}
+                onClick={() => handleScenarioChange(s)}
+                disabled={loading}
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 capitalize border',
+                  scenario === s
+                    ? SCENARIO_COLORS[s]
+                    : 'text-white/40 border-transparent hover:text-white/70 hover:bg-white/[0.05]'
+                )}
+              >
+                {loading && scenario === s ? (
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                ) : (
+                  s
+                )}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Alert badge */}
         {leakCount > 0 && (

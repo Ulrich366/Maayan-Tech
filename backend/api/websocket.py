@@ -12,6 +12,7 @@ from typing import Set, Dict, Any
 from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 
+from backend.iot.live_snapshot import get_display_snapshot
 from backend.iot.telemetry import registry as iot_registry
 from backend.gov.live_cache import update_live
 from backend.gov.reports import archive_incident_if_changed
@@ -81,12 +82,11 @@ _tick_lock = threading.Lock()
 
 def compute_live_tick(simulator, detector, source: str = "primary") -> Dict[str, Any]:
     """
-    One EPANET + leak-detection pass. Safe to run in a worker thread so the
+    One live-data + leak-detection pass. Safe to run in a worker thread so the
     FastAPI event loop can still serve login and health checks.
     """
     with _tick_lock:
-        snap = simulator.run_simulation()
-        snap_dict = iot_registry.apply_to_snapshot(simulator.to_json(snap))
+        snap_dict = get_display_snapshot(simulator)
         report = detector.analyze(snap_dict)
         report_dict = detector.to_dict(report)
         city = snap_dict.get("city") or getattr(simulator, "city", "douala")
@@ -99,10 +99,10 @@ def compute_live_tick(simulator, detector, source: str = "primary") -> Dict[str,
             "leak_tendencies": tendencies,
             "iot": iot_registry.status(),
             "system": {
-                "health": snap.system_health,
-                "scenario": snap.scenario,
-                "total_demand": snap.total_demand,
-                "total_leakage": snap.total_leakage,
+                "health": snap_dict.get("system_health"),
+                "scenario": snap_dict.get("scenario"),
+                "total_demand": snap_dict.get("total_demand"),
+                "total_leakage": snap_dict.get("total_leakage"),
             },
         })
 

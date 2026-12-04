@@ -30,8 +30,17 @@ type ChartPoint = { time: string; [key: string]: string | number }
 export function PressurePage({ network, leakReport }: PressurePageProps) {
   const [history, setHistory] = useState<ChartPoint[]>([])
   const [probHistory, setProbHistory] = useState<{ time: string; probability: number; confidence: number }[]>([])
-  const [activeNodes, setActiveNodes] = useState<string[]>(['J1', 'J6', 'J7', 'J8'])
+  const [activeNodes, setActiveNodes] = useState<string[]>(['J1', 'J2'])
   const tickRef = useRef(0)
+
+  useEffect(() => {
+    if (!network) return
+    const sensorIds = network.nodes.filter(n => n.has_sensor !== false).map(n => n.id)
+    setActiveNodes(prev => {
+      const keep = prev.filter(id => sensorIds.includes(id))
+      return keep.length ? keep : sensorIds.slice(0, 4)
+    })
+  }, [network?.engine, network?.nodes.map(n => n.id).join(',')])
 
   useEffect(() => {
     if (!network) return
@@ -39,7 +48,7 @@ export function PressurePage({ network, leakReport }: PressurePageProps) {
     const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
     const point: ChartPoint = { time }
-    network.nodes.forEach(n => { point[n.id] = n.pressure })
+    network.nodes.filter(n => n.has_sensor !== false).forEach(n => { point[n.id] = n.pressure })
     setHistory(prev => [...prev.slice(-MAX_POINTS), point])
 
     if (leakReport) {
@@ -51,7 +60,7 @@ export function PressurePage({ network, leakReport }: PressurePageProps) {
     }
   }, [network, leakReport])
 
-  const nodeIds = network?.nodes.map(n => n.id) ?? []
+  const nodeIds = network?.nodes.filter(n => n.has_sensor !== false).map(n => n.id) ?? []
 
   return (
     <div className="p-6 space-y-6 overflow-y-auto h-full">

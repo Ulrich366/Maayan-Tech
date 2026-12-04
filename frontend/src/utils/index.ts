@@ -28,6 +28,7 @@ export function getNodeStatusColor(status: NodeStatus): string {
     case 'warning': return '#f59e0b' // amber
     case 'leak':    return '#ef4444' // red
     case 'burst':   return '#dc2626' // darker red
+    case 'offline': return '#64748b'
     default:        return '#6b7280'
   }
 }
@@ -38,6 +39,7 @@ export function getNodeStatusBg(status: NodeStatus): string {
     case 'warning': return 'bg-amber-500/20 border-amber-500/50 text-amber-400'
     case 'leak':    return 'bg-red-500/20 border-red-500/50 text-red-400'
     case 'burst':   return 'bg-red-700/30 border-red-600/60 text-red-300'
+    case 'offline': return 'bg-slate-500/20 border-slate-500/40 text-slate-400'
     default:        return 'bg-gray-500/20 border-gray-500/50 text-gray-400'
   }
 }
@@ -60,7 +62,8 @@ export function getHealthColor(health: number): string {
   return '#ef4444'
 }
 
-export function getScenarioLabel(scenario: string): string {
+export function getScenarioLabel(scenario: string, engine?: string): string {
+  if (engine === 'firebase') return 'Live sensors'
   switch (scenario) {
     case 'normal': return 'Normal Operation'
     case 'small':  return 'Small Leak (J7)'

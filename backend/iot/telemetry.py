@@ -107,11 +107,20 @@ class TelemetryRegistry:
 
     def apply_to_snapshot(self, snap_dict: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Override junction pressures in a network snapshot with fresh IoT
-        readings. Recomputes pressure_drop against each node's baseline.
+        Overlay MQTT/HTTP telemetry onto an EPANET snapshot.
+
+        Live Firebase mode never calls this — the dashboard is built from
+        RTDB readings only, with no simulated fallback.
         """
+        from backend.iot.firebase_rtdb import firebase_enabled
+
+        if firebase_enabled() or snap_dict.get("engine") == "firebase":
+            return snap_dict
+
         fresh = {r.node_id: r for r in self.list_fresh()}
         if not fresh:
+            snap_dict.setdefault("iot_live_nodes", [])
+            snap_dict.setdefault("iot_mode", "simulation")
             return snap_dict
 
         nodes = snap_dict.get("nodes", [])
@@ -130,11 +139,17 @@ class TelemetryRegistry:
         return snap_dict
 
     def status(self) -> Dict[str, Any]:
+        from backend.iot.firebase_rtdb import firebase_enabled, client as firebase_client
+
+        if firebase_enabled():
+            return firebase_client.status()
+
         fresh = self.list_fresh()
         with self._lock:
             total_registered = len(self._readings)
         return {
             "enabled": True,
+            "source": "mqtt-http",
             "mqtt_connected": self.mqtt_connected,
             "mqtt_last_error": self.mqtt_last_error,
             "live_nodes": len(fresh),
