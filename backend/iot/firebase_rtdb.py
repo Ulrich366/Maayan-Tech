@@ -28,6 +28,9 @@ DEFAULT_NETWORK_ID = "01"
 DEFAULT_CITY_MAP = "douala:01"
 DEFAULT_NODE_MAP = "node1:J1,node2:J2"
 STALE_MS = int(os.getenv("FIREBASE_STALE_MS", str(3 * 60 * 1000)))
+# MECITECH nodes often refresh live.t much slower than the gateway heartbeat.
+# Keep showing the last online pressure until this hold expires.
+NODE_HOLD_MS = int(os.getenv("FIREBASE_NODE_HOLD_MS", str(2 * 60 * 60 * 1000)))
 POLL_SECONDS = float(os.getenv("FIREBASE_POLL_SECONDS", "3"))
 _NODE_KEY_RE = re.compile(r"^node(\d+)$", re.IGNORECASE)
 
@@ -101,13 +104,31 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _age_ms(ts_ms: Optional[int]) -> Optional[int]:
+    if not ts_ms:
+        return None
+    return _now_ms() - int(ts_ms)
+
+
 def reading_is_fresh(ts_ms: Optional[int], gateway_ok: bool) -> bool:
-    if not gateway_ok or not ts_ms:
-        return False
-    age = _now_ms() - int(ts_ms)
-    if age < -60_000:
+    """Gateway heartbeat / recently sampled node (3 minutes)."""
+    age = _age_ms(ts_ms)
+    if not gateway_ok or age is None or age < -60_000:
         return False
     return age <= STALE_MS
+
+
+def reading_is_held(ts_ms: Optional[int], online_flag: bool, gateway_ok: bool) -> bool:
+    """
+    Show the last online pressure while the gateway is still heartbeating.
+    Node sample time may be tens of minutes old; that is still the live value.
+    """
+    if not online_flag or not gateway_ok:
+        return False
+    age = _age_ms(ts_ms)
+    if age is None or age < -60_000:
+        return False
+    return age <= NODE_HOLD_MS
 
 
 @dataclass
@@ -122,6 +143,7 @@ class LiveNodeReading:
     fault: Optional[int] = None
     gateway_online: bool = False
     display_online: bool = False
+    fresh: bool = False
     usable: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
@@ -252,9 +274,8 @@ class FirebaseRTDBClient:
                 online_flag = bool(live.get("online"))
                 fault_raw = live.get("fault")
                 fault = int(fault_raw) if fault_raw not in (None, "", False) else None
-                display_online = bool(
-                    online_flag and gateway_ok and reading_is_fresh(ts_ms, True)
-                )
+                fresh = reading_is_fresh(ts_ms, gateway_ok)
+                display_online = reading_is_held(ts_ms, online_flag, gateway_ok)
                 usable = display_online and not fault
                 raw_p = live.get("p")
                 pressure = float(raw_p) if raw_p is not None else 0.0
@@ -270,6 +291,7 @@ class FirebaseRTDBClient:
                     fault=fault,
                     gateway_online=gateway_ok,
                     display_online=display_online,
+                    fresh=fresh,
                     usable=usable,
                 )
                 readings[reading.node_id] = reading
